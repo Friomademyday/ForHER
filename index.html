@@ -68,7 +68,9 @@ dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 <strong>Settings</strong>
 <label for="cu">Chat endpoint (OpenAI-compatible)</label><input id="cu">
 <label for="ck">API key (kept in this browser only)</label><input id="ck" type="password">
-<label for="cm">Model</label><input id="cm">
+<label for="cm">Main model (writes the answer)</label><input id="cm">
+<label for="cf">Fast model (planning and web search, separate quota)</label><input id="cf">
+<label for="cr">Requests per minute, per model</label><input id="cr" type="number" min="1" max="60">
 <div class="bar"><span id="cs"></span><button id="ct">Test</button><button class="go" id="cv">Save</button></div>
 </dialog>
 
@@ -85,9 +87,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const STOP=new Set("the and for are but not with from that this have has had was were will would could should what when where which who whom why how does did into about than then them they their there here your can may might all any both each more most other some such only own same too very just also vs versus between".split(" "));
-const CFG={url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:"",model:"gemini-2.5-flash"};
+const CFG={url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:"",model:"gemini-2.5-flash",fast:"gemini-2.5-flash-lite",rpm:"8"};
+const TODAY=new Date().toDateString(),FAST=()=>CFG.fast||CFG.model;
+const WEB={ok:0,fail:0,reason:""};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}}};
-["url","key","model"].forEach(f=>{const v=store.get("compass4_"+f);if(v!==null)CFG[f]=v});
+["url","key","model","fast","rpm"].forEach(f=>{const v=store.get("compass4_"+f);if(v!==null)CFG[f]=v});
 const isGem=()=>/generativelanguage\.googleapis\.com/i.test(CFG.url)&&CFG.key;
 
 let ctl=null,running=false,TRACE=[];
@@ -97,17 +101,24 @@ const status=m=>$("st").textContent=m;
 async function pool(items,n,fn){const out=[];let i=0;
   await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){log("task error: "+e.message);out[k]=null}}}));return out}
 
-async function fx(url,opt={},tries=3){
+const GATES={};
+async function gate(model){const g=GATES[model]||(GATES[model]={next:0}),gap=60000/Math.max(1,+CFG.rpm||8),now=Date.now(),at=Math.max(now,g.next);
+  g.next=at+gap;if(at>now){status(`Pacing requests to stay under the rate limit (${Math.ceil((at-now)/1000)}s)…`);await sleep(at-now)}}
+async function fx(url,opt={},tries=4,model){
   for(let a=0;a<tries;a++){
+    if(model)await gate(model);
     const r=await fetch(url,{...opt,signal:ctl?.signal});
-    if((r.status===429||r.status===503)&&a<tries-1){log(`HTTP ${r.status}, retrying`);await sleep(1800*2**a);continue}
-    return r}
-}
+    if((r.status===429||r.status===503)&&a<tries-1){
+      const b=await r.clone().text();
+      if(/PerDay/i.test(b))throw new Error(`Daily quota used up for ${model}. Switch model in Settings or retry later.`);
+      const ra=+(b.match(/"retryDelay":\s*"(\d+)/)||[])[1],d=ra?Math.min(60,ra+2):3*2**a;
+      log(`HTTP ${r.status} on ${model||"request"}, waiting ${d}s`);status(`Rate limited, waiting ${d}s…`);await sleep(d*1000);continue}
+    return r}}
 
-async function chat(system,user,temp=0.1){
+async function chat(system,user,temp=0.1,model=CFG.model){
   if(!CFG.url||!CFG.key||!CFG.model)throw new Error("Add your endpoint, key and model in Settings.");
   const r=await fx(CFG.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+CFG.key},
-    body:JSON.stringify({model:CFG.model,temperature:temp,messages:[{role:"system",content:system},{role:"user",content:user}]})});
+    body:JSON.stringify({model,temperature:temp,messages:[{role:"system",content:system},{role:"user",content:user}]})},4,model);
   const raw=await r.text();
   if(!r.ok)throw new Error(`HTTP ${r.status}: ${raw.slice(0,200)}`);
   const t=(JSON.parse(raw).choices?.[0]?.message?.content||"").trim();
@@ -124,7 +135,10 @@ Rules:
 - Claim checks: tasks for supporting evidence, refuting evidence, and the claim's original source.
 - Medicine/science: include "papers". Politics/news: cover opposing viewpoints and primary documents.
 - "wikis": only when a specific community wiki is the canonical reference (e.g. vsbattles.fandom.com for fictional power scaling, a game's or series' wiki). Domain only.
-- 2-10 tasks. depth quick=1-3 tasks, standard=4-6, deep=7-10 (choose by how complex the question is).`;
+- Use "wiki" ONLY when a task's subject is a specific named entity (person, character, place, product, event). Never for frameworks, comparisons or abstract analysis; use "web" there.
+- Queries must be specific and worded like the answer would be (entity + the exact ability, claim, statistic or event). For a named community wiki, make one query end with "site:domain".
+- Today is ${TODAY}. For "current/latest" questions include the year.
+- 1-6 tasks. depth quick=1-2, standard=3-4, deep=5-6 (by how complex the question is).`;
 
 function fallbackPlan(q){
   const subs=q.split(/\b(?:vs\.?|versus|compared to|against)\b/i).map(s=>s.replace(/[?.!]/g,"").trim()).filter(Boolean);
@@ -134,8 +148,8 @@ function fallbackPlan(q){
 
 async function makePlan(q){
   try{
-    const t=await chat(PLAN_SYS,"Question:\n"+q,0.2);const p=JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
-    const tasks=(p.tasks||[]).filter(x=>x&&x.subject&&Array.isArray(x.queries)&&x.queries.length).slice(0,10).map(x=>({
+    const t=await chat(PLAN_SYS,"Question:\n"+q,0.2,FAST());const p=JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
+    const tasks=(p.tasks||[]).filter(x=>x&&x.subject&&Array.isArray(x.queries)&&x.queries.length).slice(0,6).map(x=>({
       subject:String(x.subject),aspect:String(x.aspect||"overview"),queries:x.queries.slice(0,3).map(String),
       trees:(x.trees||["web","wiki"]).filter(z=>["web","wiki","papers"].includes(z)),
       wikis:(x.wikis||[]).map(w=>String(w).replace(/^https?:\/\//,"").replace(/\/.*$/,"")).filter(w=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(w)).slice(0,2)}));
@@ -145,12 +159,13 @@ async function makePlan(q){
 
 /* ---------- 2 GATHER: source trees ---------- */
 async function gWeb(queries,focus){
-  const m=CFG.model.replace(/^models\//,"");
+  const m=FAST().replace(/^models\//,"");
   const r=await fx(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(CFG.key)}`,
    {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     contents:[{role:"user",parts:[{text:`Research with live web search. Focus: ${focus}\nSearch angles: ${queries.join(" | ")}\nReport concrete findings: figures, dates, who said what, official statements, and where sources disagree. Prefer primary and official sources. No filler.`}]}],
-    tools:[{google_search:{}}],generationConfig:{temperature:0.1}})});
-  const raw=await r.text();if(!r.ok){log(`web tree HTTP ${r.status}`);return[]}
+    tools:[{google_search:{}}],generationConfig:{temperature:0.1}})},4,m);
+  const raw=await r.text();if(!r.ok){log(`web tree HTTP ${r.status}`);WEB.fail++;WEB.reason=`HTTP ${r.status}`;return[]}
+  WEB.ok++;
   const c=JSON.parse(raw).candidates?.[0]||{},meta=c.groundingMetadata||{},chunks=meta.groundingChunks||[];
   const digest=(c.content?.parts||[]).map(p=>p.text||"").join(" ").trim();
   const seg=new Map();
@@ -182,12 +197,13 @@ async function gPapers(q){
 
 async function collect(t){
   const jobs=[];
-  if(t.trees.includes("web")&&isGem())jobs.push(gWeb(t.queries,`${t.subject}: ${t.aspect}`));
+  if(t.trees.includes("web")&&isGem())jobs.push(gWeb(t.queries,`${t.subject}: ${t.aspect}`).catch(e=>{if(e.name!=="AbortError"){WEB.fail++;WEB.reason=e.message}return[]}));
   if(t.trees.includes("wiki")){for(const h of[...t.wikis,"en.wikipedia.org"])jobs.push(gWiki(h,t.subject));}
   if(t.trees.includes("papers"))jobs.push(gPapers(t.queries[0]));
   const res=await Promise.allSettled(jobs),hits=[];
   res.forEach(r=>{if(r.status==="fulfilled")hits.push(...r.value);else if(r.reason?.name!=="AbortError")log(`tree error (${t.subject}): ${r.reason?.message}`)});
-  return hits.map(h=>({...h,subject:t.subject,aspect:t.aspect}))}
+  const key=toks(`${t.subject} ${t.queries[0]}`);"comparison framework analysis overview background facts evidence criticism limitations explained general".split(" ").forEach(g=>key.delete(g));
+  return hits.filter(h=>!(h.tree==="wiki"||h.tree==="papers")||[...toks(h.title)].some(w=>key.has(w))).map(h=>({...h,subject:t.subject,aspect:t.aspect}))}
 
 function row(t,state,n){
   let li=$("t-"+t.id);
@@ -207,143 +223,12 @@ function gaps(tasks,hits,plan){
   for(const s of new Set(tasks.map(t=>t.subject)))if((bySub[s]||0)<0.4*max){weak.add(s);log(`Imbalance: "${s}" has ${bySub[s]||0} chars vs ${max} for the best-covered subject`)}
   const out=[];
   for(const t of tasks)if(t.found<2||t.chars<600||weak.has(t.subject)){
-    out.push({subject:t.subject,aspect:t.aspect+" (broader)",round:2,
+    out.push({subject:t.subject,aspect:t.aspect,round:2,
       queries:[...new Set([`${t.subject} ${t.aspect}`,`${t.subject} explained overview`,`${t.subject} ${t.aspect} criticism limitations`])],
       trees:["web","wiki","papers"],wikis:t.wikis})}
-  return out.slice(0,plan.depth==="deep"?6:4)}
+  return out.slice(0,3)}
 
-/* ---------- 4 VET ---------- */
-const toks=s=>new Set(norm(s).split(" ").filter(w=>w.length>3&&!STOP.has(w)));
-const jac=(a,b)=>{if(!a.size||!b.size)return 0;let i=0;for(const x of a)if(b.has(x))i++;return i/(a.size+b.size-i)};
-const hostOf=h=>{if(h.host)return h.host;try{return new URL(h.url).hostname.replace(/^www\./,"")}catch(_){return""}};
-const tierOf=h=>{const o=h.host;
-  if(h.tree==="papers"||/\.(gov|edu)(\.|$)|who\.int|nih\.gov|nature\.com|science\.org|arxiv|europa\.eu|un\.org|cdc\.gov/.test(o))return"primary";
-  if(h.tree==="wiki")return"reference";
-  if(/reddit|quora|x\.com|twitter|threads|forum|stackexchange|ycombinator/.test(o))return"community";return"web"};
-
-function vet(hits){
-  const seen=new Set(),l1=[];let dupes=0;
-  for(const h of hits){if(!h.url)continue;const u=h.url.split("#")[0].replace(/\/+$/,"");if(seen.has(u)){dupes++;continue}seen.add(u);l1.push({...h,url:u,host:hostOf(h)})}
-  const cl=[];let echo=0;
-  for(const h of l1){const tk=toks(h.text.slice(0,900));const m=cl.find(c=>jac(tk,c.tk)>=0.6);
-    if(m){echo++;m.n++}else cl.push({lead:h,tk,n:1})}
-  const order={primary:0,reference:1,web:2,community:3};
-  const srcs=cl.map(c=>({...c.lead,tier:tierOf(c.lead),echoes:c.n-1}))
-    .sort((a,b)=>a.subject.localeCompare(b.subject)||order[a.tier]-order[b.tier]).map((s,i)=>({...s,id:"S"+(i+1)}));
-  return{srcs,dupes,echo}}
-
-function conflicts(srcs){
-  const sents=[];
-  for(const s of srcs)for(const x of s.text.split(/(?<=[.!?])\s+/))if(/\d/.test(x)&&x.length>30&&x.length<400)sents.push({id:s.id,x,tk:toks(x),nums:new Set(x.match(/\d[\d,.]*/g).map(n=>n.replace(/[,.]$/,"")))});
-  const out=[];
-  for(let i=0;i<sents.length&&out.length<8;i++)for(let j=i+1;j<sents.length&&out.length<8;j++){
-    const a=sents[i],b=sents[j];if(a.id===b.id)continue;
-    if(jac(a.tk,b.tk)>=0.35&&![...a.nums].some(n=>b.nums.has(n)))out.push(`${a.id}: "${a.x.slice(0,200)}" vs ${b.id}: "${b.x.slice(0,200)}"`)}
-  return out}
-
-/* ---------- 5 WRITE ---------- */
-
-  
-const WRITE_SYS=`You are Compass. A research engine has already searched, deduplicated and vetted sources. You read ONLY the evidence packet and write the answer.
-Rules:
-1. Cite every sourced claim inline with IDs like [S2] or [S2, S5]. Never invent an ID. Claims you derive by combining facts are tagged [INFERENCE].
-2. Never refuse because something "hasn't officially happened" or sources don't state an outcome. For hypotheticals, comparisons and fiction, lay out each side's sourced evidence, compare dimension by dimension (use a table when it helps), then give a clear verdict marked as inference, with a confidence level and what would change it.
-3. Say where sources agree, where they conflict (use the conflict candidates only if they are real conflicts), what is weak or single-source, and what the sources could not establish.
-4. Weigh primary and reference sources above community and general web.
-5. Length follows the question: be thorough for comparisons and multi-part questions, brief for simple ones. No filler, no flattery, no apologies.
-6. Structure with short headings; end with a section titled Verdict.
-Use markdown.`;
-
-function packet(q,plan,v,conf){
-  const cap=Math.max(500,Math.min(2400,Math.floor(60000/Math.max(1,v.srcs.length))));
-  let p=`QUESTION: ${q}\nTYPE: ${plan.type}${plan.hypothetical?" (hypothetical)":""}\nSUBJECTS: ${plan.subjects.join("; ")}\nMUST WEIGH: ${plan.dimensions.join("; ")||"n/a"}\nSOURCES: ${v.srcs.length} independent (${v.dupes} duplicates and ${v.echo} echoes removed)\n\nEVIDENCE\n`;
-  for(const s of v.srcs)p+=`\n[${s.id}] ${s.tier} | ${s.host} | subject: ${s.subject} / ${s.aspect}\n${s.title}\n${s.text.slice(0,cap)}\n`;
-  return p+`\nCONFLICT CANDIDATES (machine-flagged, verify)\n${conf.join("\n")||"none"}`}
-
-function audit(text,v,plan,conf){
-  const ids=new Set(v.srcs.map(s=>s.id)),issues=[];let ok=0;
-  for(const m of text.matchAll(/\[([^\]]+)\]/g)){const i=m[1].trim();if(/^inference$/i.test(i))continue;
-
-   for(const p of i.split(/[,\s]+/).filter(Boolean)){if(/^S\d+$/.test(p)){ids.has(p)?ok++:issues.push(`Remove or fix invalid citation [${p}].`)}}}
-  if(v.srcs.length&&!ok)issues.push("Cite sources inline using [S#].");
-  if(!/verdict/i.test(text))issues.push("End with a Verdict section.");
-  if((plan.type==="comparison"||plan.hypothetical)&&/(cannot|can't|unable to|not possible to)\s+(give|provide|determine|declare)[^.]{0,30}verdict/i.test(text))issues.push("Do not refuse a verdict. Compare the sourced evidence and give an inference-tagged verdict with confidence.");
-  if(/sorry|my apologies/i.test(text))issues.push("Remove apologies.");
-  return{ok:!issues.length,cites:ok,issues}}
-
-/* ---------- render ---------- */
-
-   function md(src,srcs){
-  const map=new Map(srcs.map(s=>[s.id,s]));
-  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*/g,"$1<i>$2</i>").replace(/`(.+?)`/g,"<code>$1</code>")
-    .replace(/\[INFERENCE\]/gi,'<span class="inf">inference</span>')
-    .replace(/\[(S\d+(?:[,\s]+S\d+)*)\]/g,(m,ids)=>ids.split(/[,\s]+/).filter(Boolean).map(id=>map.has(id)?`<a class="cite" href="${esc(map.get(id).url)}" target="_blank" rel="noopener" title="${esc(map.get(id).title)}">${id.slice(1)}</a>`:"").join(""));
-  const L=src.split("\n"),o=[];let i=0;
-  while(i<L.length){const l=L[i];
-    if(!l.trim()){i++;continue}
-    let m=l.match(/^(#{1,4})\s+(.*)/);if(m){o.push(`<h${Math.max(2,m[1].length)}>${inl(m[2])}</h${Math.max(2,m[1].length)}>`);i++;continue}
-    if(/^\s*\|/.test(l)&&/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[i+1]||"")){
-      const cells=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>inl(c.trim()));
-      const h=cells(l);i+=2;const rows=[];while(i<L.length&&/^\s*\|/.test(L[i]))rows.push(cells(L[i++]));
- o.push(`<div class="tw"><table><tr>${h.map(c=>`<th>${c}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`);continue}
-    if(/^\s*([-*]|\d+\.)\s+/.test(l)){const ord=/^\s*\d+\./.test(l),it=[];
-      while(i<L.length&&/^\s*([-*]|\d+\.)\s+/.test(L[i]))it.push(`<li>${inl(L[i++].replace(/^\s*([-*]|\d+\.)\s+/,""))}</li>`);
-      o.push(`<${ord?"ol":"ul"}>${it.join("")}</${ord?"ol":"ul"}>`);continue}
-    const p=[];while(i<L.length&&L[i].trim()&&!/^(#{1,4}\s|\s*\||\s*([-*]|\d+\.)\s)/.test(L[i]))p.push(L[i++]);
-    o.push(`<p>${inl(p.join(" "))}</p>`)}
-  return o.join("")}
-
-/* ---------- main ---------- */
-
-   async function run(){
-  const q=$("q").value.trim();if(!q||running)return;
-  running=true;ctl=new AbortController();TRACE=[];
-  $("go").disabled=true;$("stop").hidden=false;$("trail").innerHTML="";$("out").innerHTML="";$("sd").hidden=$("ad").hidden=true;
-  try{
-    status("Planning what to look for…");
-    const plan=await makePlan(q);
-    plan.tasks.forEach((t,i)=>{t.id="a"+i;t.round=1;row(t,"run")});
-    $("trail").innerHTML="";
-    if(!isGem())log("No Gemini key: live web tree is off. Using wikis and papers only.");
-    status(`Searching ${plan.tasks.length} angles in parallel…`);
-    let hits=await runTasks(plan.tasks);
-    if(plan.depth!=="quick"){
-      const g=gaps(plan.tasks,hits,plan);
-      if(g.length){g.forEach((t,i)=>t.id="b"+i);status(`Deepening ${g.length} thin spot${g.length>1?"s":""}…`);hits=hits.concat(await runTasks(g))}}
-    status("Checking independence and conflicts…");
-    const v=vet(hits),conf=conflicts(v.srcs);
-    if(!v.srcs.length)throw new Error("No sources came back. Check your key in Settings, or your connection.");
-    status(`Writing from ${v.srcs.length} sources…`);
-     const pk=packet(q,plan,v,conf);let reply=await chat(WRITE_SYS,pk,0.2),a=audit(reply,v,plan,conf);const hist=[a];
-    for(let p=2;p<=3&&!a.ok;p++){status("Fixing citations and verdict…");
-      reply=await chat("You audit Compass answers. Fix ONLY the listed issues using the evidence. Never invent [S#] IDs. Return only the corrected answer in full.",`ISSUES:\n${a.issues.join("\n")}\n\n${pk}\n\nDRAFT:\n${reply}`,0.1);
-      a=audit(reply,v,plan,conf);hist.push(a)}
-    $("out").innerHTML=md(reply,v.srcs);
-    $("ss").textContent=`Sources (${v.srcs.length})`;
-    $("sl").innerHTML=v.srcs.map(s=>`<div class="src"><span>${s.id.slice(1)}</span><div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a><br><small style="color:var(--mut)">${esc(s.tier)} · ${esc(s.host)}</small></div></div>`).join("");
-    $("sd").hidden=$("ad").hidden=false;
-    log("PLAN "+JSON.stringify({type:plan.type,depth:plan.depth,subjects:plan.subjects,dimensions:plan.dimensions}));
-    log(`VET ${v.srcs.length} independent, ${v.dupes} duplicates, ${v.echo} echoes, ${conf.length} conflict candidates`);
-    log("AUDIT "+JSON.stringify(hist.map(h=>({passed:h.ok,citations:h.cites,issues:h.issues}))));
-     status(a.ok?"Done.":"Done, with audit notes.");
-  }catch(e){
-    if(e.name==="AbortError")status("Stopped.");
-    else{$("out").innerHTML=`<p>${esc(e.message)}</p>`;log("FATAL "+e.message);$("ad").hidden=false;status("Failed.")}
-  }finally{running=false;ctl=null;$("go").disabled=false;$("stop").hidden=true}}
-
-$("go").onclick=run;$("stop").onclick=()=>ctl?.abort();
-$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();run()}});
-
-/* settings */
-   $("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;
-$("gear").onclick=()=>$("cfg").showModal();
-const save=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim().replace(/^models\//,"");
-  ["url","key","model"].forEach(f=>store.set("compass4_"+f,CFG[f]))};
-$("cv").onclick=()=>{save();$("cfg").close()};
-$("ct").onclick=async()=>{save();$("cs").textContent="Testing…";ctl=new AbortController();
-  try{await chat("Reply with: ok","ping",0);const h=isGem()?await gWeb(["Wikipedia"],"what Wikipedia is"):[];
-    $("cs").textContent=isGem()?`Chat OK. Live web: ${h.length?"on":"no results"}.`:"Chat OK. Live web needs a Gemini endpoint."}
-  catch(e){$("cs").textContent=e.message.slice(0,90)}finally{ctl=null}};
 </script>
+<script src="compass2.js"></script>
 </body>
-</html>
+   </html>
