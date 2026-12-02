@@ -244,3 +244,106 @@ function conflicts(srcs){
 /* ---------- 5 WRITE ---------- */
 
   
+const WRITE_SYS=`You are Compass. A research engine has already searched, deduplicated and vetted sources. You read ONLY the evidence packet and write the answer.
+Rules:
+1. Cite every sourced claim inline with IDs like [S2] or [S2, S5]. Never invent an ID. Claims you derive by combining facts are tagged [INFERENCE].
+2. Never refuse because something "hasn't officially happened" or sources don't state an outcome. For hypotheticals, comparisons and fiction, lay out each side's sourced evidence, compare dimension by dimension (use a table when it helps), then give a clear verdict marked as inference, with a confidence level and what would change it.
+3. Say where sources agree, where they conflict (use the conflict candidates only if they are real conflicts), what is weak or single-source, and what the sources could not establish.
+4. Weigh primary and reference sources above community and general web.
+5. Length follows the question: be thorough for comparisons and multi-part questions, brief for simple ones. No filler, no flattery, no apologies.
+6. Structure with short headings; end with a section titled Verdict.
+Use markdown.`;
+
+function packet(q,plan,v,conf){
+  const cap=Math.max(500,Math.min(2400,Math.floor(60000/Math.max(1,v.srcs.length))));
+  let p=`QUESTION: ${q}\nTYPE: ${plan.type}${plan.hypothetical?" (hypothetical)":""}\nSUBJECTS: ${plan.subjects.join("; ")}\nMUST WEIGH: ${plan.dimensions.join("; ")||"n/a"}\nSOURCES: ${v.srcs.length} independent (${v.dupes} duplicates and ${v.echo} echoes removed)\n\nEVIDENCE\n`;
+  for(const s of v.srcs)p+=`\n[${s.id}] ${s.tier} | ${s.host} | subject: ${s.subject} / ${s.aspect}\n${s.title}\n${s.text.slice(0,cap)}\n`;
+  return p+`\nCONFLICT CANDIDATES (machine-flagged, verify)\n${conf.join("\n")||"none"}`}
+
+function audit(text,v,plan,conf){
+  const ids=new Set(v.srcs.map(s=>s.id)),issues=[];let ok=0;
+  for(const m of text.matchAll(/\[([^\]]+)\]/g)){const i=m[1].trim();if(/^inference$/i.test(i))continue;
+
+   for(const p of i.split(/[,\s]+/).filter(Boolean)){if(/^S\d+$/.test(p)){ids.has(p)?ok++:issues.push(`Remove or fix invalid citation [${p}].`)}}}
+  if(v.srcs.length&&!ok)issues.push("Cite sources inline using [S#].");
+  if(!/verdict/i.test(text))issues.push("End with a Verdict section.");
+  if((plan.type==="comparison"||plan.hypothetical)&&/(cannot|can't|unable to|not possible to)\s+(give|provide|determine|declare)[^.]{0,30}verdict/i.test(text))issues.push("Do not refuse a verdict. Compare the sourced evidence and give an inference-tagged verdict with confidence.");
+  if(/sorry|my apologies/i.test(text))issues.push("Remove apologies.");
+  return{ok:!issues.length,cites:ok,issues}}
+
+/* ---------- render ---------- */
+
+   function md(src,srcs){
+  const map=new Map(srcs.map(s=>[s.id,s]));
+  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*/g,"$1<i>$2</i>").replace(/`(.+?)`/g,"<code>$1</code>")
+    .replace(/\[INFERENCE\]/gi,'<span class="inf">inference</span>')
+    .replace(/\[(S\d+(?:[,\s]+S\d+)*)\]/g,(m,ids)=>ids.split(/[,\s]+/).filter(Boolean).map(id=>map.has(id)?`<a class="cite" href="${esc(map.get(id).url)}" target="_blank" rel="noopener" title="${esc(map.get(id).title)}">${id.slice(1)}</a>`:"").join(""));
+  const L=src.split("\n"),o=[];let i=0;
+  while(i<L.length){const l=L[i];
+    if(!l.trim()){i++;continue}
+    let m=l.match(/^(#{1,4})\s+(.*)/);if(m){o.push(`<h${Math.max(2,m[1].length)}>${inl(m[2])}</h${Math.max(2,m[1].length)}>`);i++;continue}
+    if(/^\s*\|/.test(l)&&/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[i+1]||"")){
+      const cells=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>inl(c.trim()));
+      const h=cells(l);i+=2;const rows=[];while(i<L.length&&/^\s*\|/.test(L[i]))rows.push(cells(L[i++]));
+ o.push(`<div class="tw"><table><tr>${h.map(c=>`<th>${c}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`);continue}
+    if(/^\s*([-*]|\d+\.)\s+/.test(l)){const ord=/^\s*\d+\./.test(l),it=[];
+      while(i<L.length&&/^\s*([-*]|\d+\.)\s+/.test(L[i]))it.push(`<li>${inl(L[i++].replace(/^\s*([-*]|\d+\.)\s+/,""))}</li>`);
+      o.push(`<${ord?"ol":"ul"}>${it.join("")}</${ord?"ol":"ul"}>`);continue}
+    const p=[];while(i<L.length&&L[i].trim()&&!/^(#{1,4}\s|\s*\||\s*([-*]|\d+\.)\s)/.test(L[i]))p.push(L[i++]);
+    o.push(`<p>${inl(p.join(" "))}</p>`)}
+  return o.join("")}
+
+/* ---------- main ---------- */
+
+   async function run(){
+  const q=$("q").value.trim();if(!q||running)return;
+  running=true;ctl=new AbortController();TRACE=[];
+  $("go").disabled=true;$("stop").hidden=false;$("trail").innerHTML="";$("out").innerHTML="";$("sd").hidden=$("ad").hidden=true;
+  try{
+    status("Planning what to look for…");
+    const plan=await makePlan(q);
+    plan.tasks.forEach((t,i)=>{t.id="a"+i;t.round=1;row(t,"run")});
+    $("trail").innerHTML="";
+    if(!isGem())log("No Gemini key: live web tree is off. Using wikis and papers only.");
+    status(`Searching ${plan.tasks.length} angles in parallel…`);
+    let hits=await runTasks(plan.tasks);
+    if(plan.depth!=="quick"){
+      const g=gaps(plan.tasks,hits,plan);
+      if(g.length){g.forEach((t,i)=>t.id="b"+i);status(`Deepening ${g.length} thin spot${g.length>1?"s":""}…`);hits=hits.concat(await runTasks(g))}}
+    status("Checking independence and conflicts…");
+    const v=vet(hits),conf=conflicts(v.srcs);
+    if(!v.srcs.length)throw new Error("No sources came back. Check your key in Settings, or your connection.");
+    status(`Writing from ${v.srcs.length} sources…`);
+     const pk=packet(q,plan,v,conf);let reply=await chat(WRITE_SYS,pk,0.2),a=audit(reply,v,plan,conf);const hist=[a];
+    for(let p=2;p<=3&&!a.ok;p++){status("Fixing citations and verdict…");
+      reply=await chat("You audit Compass answers. Fix ONLY the listed issues using the evidence. Never invent [S#] IDs. Return only the corrected answer in full.",`ISSUES:\n${a.issues.join("\n")}\n\n${pk}\n\nDRAFT:\n${reply}`,0.1);
+      a=audit(reply,v,plan,conf);hist.push(a)}
+    $("out").innerHTML=md(reply,v.srcs);
+    $("ss").textContent=`Sources (${v.srcs.length})`;
+    $("sl").innerHTML=v.srcs.map(s=>`<div class="src"><span>${s.id.slice(1)}</span><div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a><br><small style="color:var(--mut)">${esc(s.tier)} · ${esc(s.host)}</small></div></div>`).join("");
+    $("sd").hidden=$("ad").hidden=false;
+    log("PLAN "+JSON.stringify({type:plan.type,depth:plan.depth,subjects:plan.subjects,dimensions:plan.dimensions}));
+    log(`VET ${v.srcs.length} independent, ${v.dupes} duplicates, ${v.echo} echoes, ${conf.length} conflict candidates`);
+    log("AUDIT "+JSON.stringify(hist.map(h=>({passed:h.ok,citations:h.cites,issues:h.issues}))));
+     status(a.ok?"Done.":"Done, with audit notes.");
+  }catch(e){
+    if(e.name==="AbortError")status("Stopped.");
+    else{$("out").innerHTML=`<p>${esc(e.message)}</p>`;log("FATAL "+e.message);$("ad").hidden=false;status("Failed.")}
+  }finally{running=false;ctl=null;$("go").disabled=false;$("stop").hidden=true}}
+
+$("go").onclick=run;$("stop").onclick=()=>ctl?.abort();
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();run()}});
+
+/* settings */
+   $("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;
+$("gear").onclick=()=>$("cfg").showModal();
+const save=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim().replace(/^models\//,"");
+  ["url","key","model"].forEach(f=>store.set("compass4_"+f,CFG[f]))};
+$("cv").onclick=()=>{save();$("cfg").close()};
+$("ct").onclick=async()=>{save();$("cs").textContent="Testing…";ctl=new AbortController();
+  try{await chat("Reply with: ok","ping",0);const h=isGem()?await gWeb(["Wikipedia"],"what Wikipedia is"):[];
+    $("cs").textContent=isGem()?`Chat OK. Live web: ${h.length?"on":"no results"}.`:"Chat OK. Live web needs a Gemini endpoint."}
+  catch(e){$("cs").textContent=e.message.slice(0,90)}finally{ctl=null}};
+</script>
+</body>
+</html>
