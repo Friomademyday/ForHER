@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compass — Computational OSINT Search &amp; Verdict Testbench</title>
+<style>
+:root{--bg:#ffffff;--fg:#16161a;--card:#f3f4f8;--card2:#e9ebf2;--mut:#5e6270;--ac:#0f766e;--ac2:#115e59;--bd:#d6d9e4;--ok:#157347;--warn:#9a5b00;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1116;--fg:#eceef4;--card:#181b24;--card2:#202431;--mut:#9aa0b4;--ac:#2dd4bf;--ac2:#14b8a6;--bd:#2b3040;--ok:#38d996;--warn:#ffbe4d;--bad:#ff6b6b}}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:20px;max-width:1000px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:16px}
+textarea,input,select{font:inherit;color:inherit;background:var(--card2);border:1px solid var(--bd);border-radius:8px;padding:9px 11px;width:100%;margin:5px 0}
+textarea{resize:vertical}
+button{font:inherit;font-weight:600;cursor:pointer;background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 16px;transition:background .15s}
+@media(prefers-color-scheme:dark){button{color:#071312}}
+button:hover:not(:disabled){background:var(--ac2)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.sec{background:var(--card2);color:var(--fg);border:1px solid var(--bd)}
+button.sec:hover:not(:disabled){background:var(--bd)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media(max-width:740px){.grid2,.grid3{grid-template-columns:1fr}}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin:12px 0}
+pre{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;margin:0;line-height:1.5}
+#out{white-space:pre-wrap;font-size:15.5px;line-height:1.7}
+.m{color:var(--mut);font-size:13px}
+summary{cursor:pointer;font-weight:600;user-select:none}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--card2);border:1px solid var(--bd)}
+.pill.ok{color:var(--ok);border-color:var(--ok)}
+.pill.warn{color:var(--warn);border-color:var(--warn)}
+.pill.bad{color:var(--bad);border-color:var(--bad)}
+</style>
+</head>
+<body>
+<h1>Compass <span class="pill">Computational Search + AI Verdict</span></h1>
+<div class="sub">Computation runs first: query decomposition, official/domain targeting, parallel multi-tree search, page fetching &amp; extraction, two-level deduplication, and cross-source contradiction checks. The AI only reads collated evidence to reply, tag, and give a verdict.</div>
+
+<div class="c">
+  <label for="query"><strong>Search / Verification Query</strong></label>
+  <textarea id="query" rows="3" placeholder="Enter any factual, technical, policy, or research question to deep-search and verify..."></textarea>
+  <div class="grid2" style="margin-top:6px">
+    <div>
+      <label class="m" for="trees">Source Trees ("Random Forest" Buckets, comma-separated)</label>
+      <input id="trees" value="official_docs, primary_papers, news, general_web, forums">
+    </div>
+    <div>
+      <label class="m" for="officialDomains">Official / Authoritative Domain Hints (optional, comma-separated)</label>
+      <input id="officialDomains" placeholder="e.g. .gov, .edu, arxiv.org, w3.org, github.com">
+    </div>
+  </div>
+  <div class="grid2">
+    <div>
+      <label class="m" for="fetchPages">Fetch &amp; Extract Returned URLs</label>
+      <select id="fetchPages">
+        <option value="true" selected>Yes — attempt live fetch &amp; text extraction</option>
+        <option value="false">No — use search snippets/records only</option>
+      </select>
+    </div>
+    <div>
+      <label class="m" for="maxPerQuery">Max Results per Sub-Query</label>
+      <input id="maxPerQuery" type="number" min="1" max="15" value="5">
+    </div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="go">Run Compass</button>
+    <button id="stop" class="sec" disabled>Cancel</button>
+    <span class="m" id="st">Ready.</span>
+  </div>
+</div>
+
+<details class="c" open>
+  <summary>Search, Fetch &amp; Reply AI Configuration</summary>
+  <label class="m" for="sUrl">Search Endpoint URL (SearXNG JSON, Tavily, Serper, or custom search proxy)</label>
+  <input id="sUrl" placeholder="https://your-searxng-or-search-endpoint/search">
+  <div class="grid3">
+    <div>
+      <label class="m" for="sAdapter">Search Response Format</label>
+      <select id="sAdapter">
+        <option value="auto" selected>Auto-detect (SearXNG / Tavily / Serper / Generic)</option>
+        <option value="searxng">SearXNG (results: [{title, url, content, engine}])</option>
+        <option value="tavily">Tavily (results: [{title, url, content, score}])</option>
+        <option value="serper">Serper (organic: [{title, link, snippet}])</option>
+      </select>
+    </div>
+    <div>
+      <label class="m" for="sKey">Search API Key (optional)</label>
+      <input id="sKey" type="password" placeholder="Optional API / Bearer key">
+    </div>
+    <div>
+      <label class="m" for="fProxy">Optional CORS / Fetch Proxy Prefix (for page extraction)</label>
+      <input id="fProxy" placeholder="e.g. https://your-fetch-proxy/?url= or leave blank">
+    </div>
+  </div>
+  <hr style="border:0;border-top:1px solid var(--bd);margin:12px 0">
+  <label class="m" for="cUrl">Reply / Verdict AI Endpoint URL (OpenAI-compatible Chat Completions)</label>
+  <input id="cUrl" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions">
+  <div class="grid3">
+    <div><label class="m" for="cKey">AI API Key (stored locally only)</label><input id="cKey" type="password" placeholder="Paste AI API key"></div>
+    <div><label class="m" for="cModel">AI Model ID</label><input id="cModel" placeholder="gemini-2.5-flash"></div>
+    <div><label class="m" for="cMaxPasses">Max Verification Passes</label><input id="cMaxPasses" type="number" min="1" max="4" value="2"></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="cSave" class="sec">Save Settings</button>
+    <button id="cTest" class="sec">Test Search &amp; AI Endpoints</button>
+  </div>
+  <pre id="cMsg" class="m" style="margin-top:8px"></pre>
+</details>
+
+<div class="c">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px">
+    <strong>AI Reply, Source Tags &amp; Verdict</strong>
+    <button id="cp" class="sec" style="padding:5px 12px;font-size:13px">Copy Output</button>
+  </div>
+  <div id="out" class="m">Collated search evidence and the AI's tagged reply + verdict will appear here.</div>
+</div>
+
+<details class="c" open>
+  <summary>0 · Computational Verification &amp; Veto Report</summary>
+  <pre id="vet" style="margin-top:8px"></pre>
+</details>
+
+<details class="c">
+  <summary>1 · Computational Query Plan &amp; Official/Tree Queries</summary>
+  <pre id="pln" style="margin-top:8px"></pre>
+</details>
+
+<details class="c">
+  <summary>2 · Raw Hits, Extracted Content, Deduplication &amp; Source Independence</summary>
+  <pre id="src" style="margin-top:8px"></pre>
+</details>
+
+<details class="c">
+  <summary>3 · Cross-Source Agreement, Contradictions &amp; Collated AI Packet</summary>
+  <pre id="xrf" style="margin-top:8px"></pre>
+</details>
+
+<details class="c" id="dbgd">
+  <summary>4 · Execution &amp; Network Trace Log</summary>
+  <pre id="dbg" style="margin-top:8px"></pre>
+</details>
+
+<script>
+/* ============================================================================
+ * COMPASS COMPUTATIONAL ENGINE + AI REPLY/TAG/VERDICT LAYER
+ * ============================================================================
+ * Separation of Concerns:
+ *   - Computational Engine: decomposes queries, constructs official/domain &
+ *     source-tree search tasks, executes parallel searches & page extractions,
+ *     performs two-level deduplication (exact + upstream origin/syndication),
+ *     flags inaccessible/blocked URLs, and computes cross-source agreement /
+ *     contradiction pairs deterministically.
+ *   - AI Layer: receives ONLY the collated evidence packet; writes the reply,
+ *     tags claims with [S#] or [INFERENCE], and states a grounded verdict.
+ *   - Deterministic Guardrails: blocks lazy apologies ("sorry you're right..."),
+ *     rejects fabricated source IDs, and requires explicit reporting of
+ *     contradictions or inaccessible sources when present.
+ * ============================================================================ */
+
+const CONFIG = {
+  search: {
+    url: "",
+    adapter: "auto",
+    key: "",
+    fetchProxy: ""
+  },
+  ai: {
+    url: "",
+    key: "",
+    model: "gemini-2.5-flash",
+    timeoutSec: 240
+  },
+  maxVetoPasses: 2
+};
+
+const BANNED_APOLOGY_PHRASES = [
+  "sorry you're right",
+  "sorry, you're right",
+  "i didn't search that correct",
+  "i didn't search that correctly",
+  "my apologies for not searching",
+  "i apologize for not searching"
+];
+
+const STOPWORDS = new Set([
+  "the","and","for","are","but","not","with","from","that","this","have","has","had",
+  "was","were","will","would","could","should","what","when","where","which","who","whom",
+  "why","how","does","did","into","onto","over","under","about","than","then","them","they",
+  "their","there","here","your","our","can","may","might","all","any","both","each","few",
+  "more","most","other","some","such","only","own","same","so","too","very","just","also"
+]);
+
+const $ = id => document.getElementById(id);
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+const DBG = [];
+
+let RUNNING = false;
+let ABORT_CTL = null;
+let STAGE = "";
+
+function dbg(msg) {
+  DBG.push(`${new Date().toLocaleTimeString()}  ${msg}`);
+  if ($("dbg")) $("dbg").textContent = DBG.join("\n");
+}
+function setStatus(msg) {
+  STAGE = msg;
+  if ($("st")) $("st").textContent = msg;
+}
+
+/* ----------------------------------------------------------------------------
+ * 1. COMPUTATIONAL QUERY DECOMPOSITION & OFFICIAL/TREE TASK BUILDER
+ * ---------------------------------------------------------------------------- */
+function buildSearchTasks(query, trees, officialDomains) {
+  const cleanQ = String(query || "").trim();
+  const terms = norm(cleanQ)
+    .split(/\s+/)
+    .filter(w => w.length > 2 && !STOPWORDS.has(w));
+
+  const coreFocus = terms.slice(0, 7).join(" ") || cleanQ;
+  const subQueries = [
+    cleanQ,
+    `${coreFocus} primary source documentation specification official`,
+    `${coreFocus} criticism contradiction controversy limitations errors`,
+    `${coreFocus} independent verification analysis comparison`
+  ];
+
+  // Deduplicate sub-queries
+  const uniqueSubQueries = [...new Map(subQueries.map(q => [norm(q), q.trim()])).values()];
+  const tasks = [];
+
+  for (const tree of trees) {
+    const tName = tree.trim();
+    if (!tName) continue;
+
+    if (tName === "official_docs" && officialDomains.length > 0) {
+      for (const dom of officialDomains.slice(0, 4)) {
+        const cleanDom = dom.replace(/^\.+/, "");
+        tasks.push({
+          tree: tName,
+          query: `site:${cleanDom} ${coreFocus}`,
+          domainHint: cleanDom
+        });
+      }
+    } else if (tName === "official_docs") {
+      tasks.push({
+        tree: tName,
+        query: `${coreFocus} official documentation OR specification OR standard`,
+        domainHint: "official"
+      });
+    } else if (tName === "primary_papers") {
+      tasks.push({
+        tree: tName,
+        query: `${coreFocus} study OR paper OR dataset OR benchmark`,
+        domainHint: "papers"
+      });
+    } else if (tName === "news") {
+      tasks.push({
+        tree: tName,
+        query: `${coreFocus} report OR announcement OR release`,
+        domainHint: "news"
+      });
+    } else if (tName === "forums") {
+      tasks.push({
+        tree: tName,
+        query: `${coreFocus} discussion OR issue OR experience`,
+        domainHint: "forums"
+      });
+    } else {
+      tasks.push({
+        tree: tName,
+        query: `${uniqueSubQueries[tasks.length % uniqueSubQueries.length]}`,
+        domainHint: tName
+      });
+    }
+  }
+
+  // Add one extra task per sub-query beyond the first so every sub-query gets searched
+  for (let i = 1; i < uniqueSubQueries.length; i++) {
+    tasks.push({
+      tree: trees[i % trees.length] || "general_web",
+      query: uniqueSubQueries[i],
+      domainHint: "subquery"
+    });
+  }
+
+  return {
+    original_query: cleanQ,
+    extracted_terms: terms,
+    sub_queries: uniqueSubQueries,
+    official_domain_hints: officialDomains,
+    tasks
+  };
+}
+
+/* ----------------------------------------------------------------------------
+ * 2. PARALLEL SEARCH EXECUTION & RESPONSE ADAPTER NORMALIZATION
+ * ---------------------------------------------------------------------------- */
+function normalizeSearchPayload(data, adapter, fallbackTree, fallbackQuery) {
+  const out = [];
+  const mode = adapter === "auto"
+    ? (Array.isArray(data?.organic) ? "serper" : Array.isArray(data?.results) ? "results" : "generic")
+    : adapter;
+
+  if (mode === "serper" && Array.isArray(data?.organic)) {
+    data.organic.forEach((item, idx) => {
+      out.push({
+        title: item.title || fallbackQuery,
+        url: item.link || item.url || "",
+        snippet: item.snippet || item.description || "",
+        tree: fallbackTree,
+        engine: "serper",
+        rank: idx + 1
+      });
+    });
+  } else if (Array.isArray(data?.results)) {
+    data.results.forEach((item, idx) => {
+      out.push({
+        title: item.title || fallbackQuery,
+        url: item.url || item.link || "",
+        snippet: item.content || item.snippet || item.description || "",
+        tree: item.category || fallbackTree,
+        engine: item.engine || mode,
+        rank: idx + 1
+      });
+    });
+  } else if (Array.isArray(data)) {
+    data.forEach((item, idx) => {
+      out.push({
+        title: item.title || fallbackQuery,
+        url: item.url || item.link || "",
+        snippet: item.snippet || item.content || "",
+        tree: fallbackTree,
+        engine: "array",
+        rank: idx + 1
+      });
+    });
+  }
+  return out;
+}
+
+async function runSingleSearchTask(task, maxPerQuery) {
+  const sUrl = CONFIG.search.url.trim();
+  if (!sUrl) {
+    throw new Error("No Search Endpoint URL configured. Set a search endpoint (e.g., SearXNG, Tavily, Serper, or a search proxy) in Settings.");
+  }
+
+  const sep = sUrl.includes("?") ? "&" : "?";
+  const reqUrl = `${sUrl}${sep}q=${encodeURIComponent(task.query)}&format=json`;
+  const headers = { "Accept": "application/json" };
+  const key = CONFIG.search.key.trim();
+  if (key) {
+    headers["Authorization"] = "Bearer " + key;
+    headers["X-API-Key"] = key;
+  }
+
+  const ctl = new AbortController();
+  const onAbort = () => ctl.abort();
+  ABORT_CTL?.signal.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => ctl.abort(), 30000);
+
+  try {
+    const res = await fetch(reqUrl, { method: "GET", headers, signal: ctl.signal });
+    const raw = await res.text();
+    if (!res.ok) {
+      throw new Error(`Search HTTP ${res.status} for "${task.query}": ${raw.slice(0, 180)}`);
+    }
+    const json = JSON.parse(raw);
+    return normalizeSearchPayload(json, CONFIG.search.adapter, task.tree, task.query)
+      .slice(0, maxPerQuery)
+      .map(r => ({ ...r, matched_query: task.query }));
+  } finally {
+    clearTimeout(timer);
+    ABORT_CTL?.signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function executeParallelSearches(tasks, maxPerQuery) {
+  setStatus(`Searching ${tasks.length} sub-query/tree tasks in parallel…`);
+  const settled = await Promise.allSettled(
+    tasks.map(t => runSingleSearchTask(t, maxPerQuery))
+  );
+
+  const hits = [];
+  const taskErrors = [];
+
+  settled.forEach((outcome, idx) => {
+    const t = tasks[idx];
+    if (outcome.status === "fulfilled") {
+      dbg(`Search [${t.tree}] "${t.query}" -> ${outcome.value.length} hit(s)`);
+      hits.push(...outcome.value);
+    } else {
+      const msg = outcome.reason?.message || String(outcome.reason);
+      dbg(`Search FAIL [${t.tree}] "${t.query}": ${msg}`);
+      taskErrors.push({ tree: t.tree, query: t.query, error: msg });
+    }
+  });
+
+  return { hits, taskErrors };
+}
+
+/* ----------------------------------------------------------------------------
+ * 3. LIVE PAGE FETCH & EXTRACTION (REPORTING BLOCKS/PAYWALLS HONESTLY)
+ * ---------------------------------------------------------------------------- */
+function stripHtmlToText(html) {
+  const doc = new DOMParser().parseFromString(String(html || ""), "text/html");
+  doc.querySelectorAll("script, style, noscript, iframe, svg, nav, footer").forEach(el => el.remove());
+  const main = doc.querySelector("article, main, [role='main']") || doc.body;
+  const text = (main?.textContent || "").replace(/\s+/g, " ").trim();
+  return text.slice(0, 2400);
+}
+
+async function fetchAndExtractHit(hit, idx) {
+  const base = {
+    raw_id: `H${idx + 1}`,
+    tree: hit.tree || "web",
+    title: hit.title || "(untitled)",
+    url: hit.url || "",
+    matched_query: hit.matched_query || "",
+    snippet: hit.snippet || "",
+    extracted_text: "",
+    accessible: Boolean(hit.url),
+    access_status: hit.url ? "snippet_only" : "missing_url"
+  };
+
+  if (!hit.url) return base;
+
+  const proxy = CONFIG.search.fetchProxy.trim();
+  const targetUrl = proxy
+    ? (proxy.includes("{url}") ? proxy.replace("{url}", encodeURIComponent(hit.url)) : proxy + encodeURIComponent(hit.url))
+    : hit.url;
+
+  const ctl = new AbortController();
+  const onAbort = () => ctl.abort();
+  ABORT_CTL?.signal.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => ctl.abort(), 15000);
+
+  try {
+    const res = await fetch(targetUrl, { signal: ctl.signal });
+    if (!res.ok) {
+      base.accessible = false;
+      base.access_status = `http_${res.status}`;
+      return base;
+    }
+    const contentType = res.headers.get("content-type") || "";
+    const body = await res.text();
+    const extracted = /html/i.test(contentType) || /<html|<body|<article/i.test(body.slice(0, 400))
+      ? stripHtmlToText(body)
+      : body.replace(/\s+/g, " ").trim().slice(0, 2400);
+
+    if (/paywall|subscribe to continue|access denied|captcha|cloudflare|enable javascript to continue/i.test(extracted.slice(0, 500)) && extracted.length < 400) {
+      base.accessible = false;
+      base.access_status = "paywall_or_challenge";
+      return base;
+    }
+
+    base.accessible = true;
+    base.access_status = "fetched";
+    base.extracted_text = extracted;
+    return base;
+  } catch (err) {
+    base.accessible = false;
+    base.access_status = `fetch_error (${err.name === "AbortError" ? "timeout" : "cors_or_network"})`;
+    return base;
+  } finally {
+    clearTimeout(timer);
+    ABORT_CTL?.signal.removeEventListener("abort", onAbort);
+  }
+}
+
+async function enrichHitsWithContent(hits, shouldFetch) {
+  if (!shouldFetch || !hits.length) {
+    return hits.map((h, i) => ({
+      raw_id: `H${i + 1}`,
+      tree: h.tree || "web",
+      title: h.title || "(untitled)",
+      url: h.url || "",
+      matched_query: h.matched_query || "",
+      snippet: h.snippet || "",
+      extracted_text: "",
+      accessible: Boolean(h.url || h.snippet),
+      access_status: shouldFetch ? "no_url" : "snippet_mode"
+    }));
+  }
+
+  setStatus(`Fetching & extracting content from ${hits.length} retrieved result(s)…`);
+  const enriched = [];
+  // Bounded concurrency of 4
+  for (let i = 0; i < hits.length; i += 4) {
+    const batch = hits.slice(i, i + 4);
+    const out = await Promise.all(batch.map((item, j) => fetchAndExtractHit(item, i + j)));
+    enriched.push(...out);
+  }
+  return enriched;
+}
+
+/* ----------------------------------------------------------------------------
+ * 4. TWO-LEVEL DEDUPLICATION, SOURCE INDEPENDENCE & CONTRADICTION ENGINE
+ * ---------------------------------------------------------------------------- */
+function getHostname(url) {
+  try { return new URL(url).hostname.replace(/^www\./i, "").toLowerCase(); }
+  catch (_) { return ""; }
+}
+
+function tokenSet(str) {
+  return new Set(
+    norm(str)
+      .split(/\s+/)
+      .filter(w => w.length > 3 && !STOPWORDS.has(w))
+  );
+}
+
+function jaccardSimilarity(setA, setB) {
+  if (!setA.size || !setB.size) return 0;
+  let inter = 0;
+  for (const tok of setA) if (setB.has(tok)) inter++;
+  const union = setA.size + setB.size - inter;
+  return union ? inter / union : 0;
+}
+
+function collateAndDeduplicate(enrichedHits, officialDomains) {
+  const inaccessible = enrichedHits.filter(h => !h.accessible);
+  const candidates = enrichedHits.filter(h => h.accessible);
+
+  // Level 1: Exact / URL / near-identical text deduplication
+  const seenExact = new Set();
+  const level1Unique = [];
+  let exactDuplicatesRemoved = 0;
+
+  for (const item of candidates) {
+    const bodyText = item.extracted_text || item.snippet || item.title;
+    const urlNorm = norm(item.url);
+    const bodyNorm = norm(bodyText).slice(0, 220);
+    const key = `${urlNorm}|${bodyNorm}`;
+
+    const isNearDup = level1Unique.some(existing => {
+      const exText = existing.extracted_text || existing.snippet || existing.title;
+      return jaccardSimilarity(tokenSet(bodyText), tokenSet(exText)) >= 0.85;
+    });
+
+    if (seenExact.has(key) || isNearDup) {
+      exactDuplicatesRemoved++;
+    } else {
+      seenExact.add(key);
+      level1Unique.push({ ...item, bodyText });
+    }
+  }
+
+  // Level 2: Source Independence (collapse syndication / shared-origin copies)
+  const clusters = [];
+  let syndicatedCopiesCollapsed = 0;
+
+  for (const item of level1Unique) {
+    const itemTokens = tokenSet(item.bodyText);
+    const itemHost = getHostname(item.url);
+    let matchedCluster = null;
+
+    for (const cl of clusters) {
+      const sim = jaccardSimilarity(itemTokens, cl.tokens);
+      const sameOriginCue = /\b(press release|wire|reprinted|via reuters|via ap|syndicated)\b/i.test(item.bodyText) &&
+        /\b(press release|wire|reprinted|via reuters|via ap|syndicated)\b/i.test(cl.leader.bodyText);
+      if (sim >= 0.62 || (sameOriginCue && sim >= 0.45)) {
+        matchedCluster = cl;
+        break;
+      }
+    }
+
+    if (!matchedCluster) {
+      clusters.push({
+        leader: item,
+        tokens: itemTokens,
+        copies: [item.raw_id],
+        hosts: itemHost ? [itemHost] : [],
+        trees: [item.tree]
+      });
+    } else {
+      syndicatedCopiesCollapsed++;
+      matchedCluster.copies.push(item.raw_id);
+      if (itemHost && !matchedCluster.hosts.includes(itemHost)) matchedCluster.hosts.push(itemHost);
+      if (item.tree && !matchedCluster.trees.includes(item.tree)) matchedCluster.trees.push(item.tree);
+      // Union tokens for cluster representation
+      for (const t of itemTokens) matchedCluster.tokens.add(t);
+    }
+  }
+
+  const cleanOffDoms = officialDomains.map(d => d.replace(/^\.+/, "").toLowerCase()).filter(Boolean);
+
+  const independentSources = clusters.map((cl, idx) => {
+    const host = getHostname(cl.leader.url);
+    const isOfficial = cleanOffDoms.some(d => host === d || host.endsWith("." + d)) ||
+      /\.(gov|edu)\b/.test(host) ||
+      cl.leader.tree === "official_docs";
+
+    return {
+      source_id: `S${idx + 1}`,
+      tree: cl.leader.tree,
+      trees_seen: cl.trees,
+      is_official_or_primary: isOfficial,
+      host,
+      title: cl.leader.title,
+      url: cl.leader.url,
+      corroborating_copies: cl.copies,
+      evidence_excerpt: cl.leader.bodyText.slice(0, 750)
+    };
+  });
+
+  return {
+    total_raw_hits: enrichedHits.length,
+    accessible_hits: candidates.length,
+    inaccessible_sources: inaccessible,
+    exact_duplicates_removed: exactDuplicatesRemoved,
+    syndicated_copies_collapsed: syndicatedCopiesCollapsed,
+    independent_source_count: independentSources.length,
+    trees_represented: [...new Set(independentSources.flatMap(s => s.trees_seen))],
+    independent_sources: independentSources
+  };
+}
+
+function analyzeCrossSourceAgreement(sources) {
+  const posRe = /\b(supports|confirms|verified|proven|improves|improved|increases|valid|passes|official|true|allows|enables)\b/i;
+  const negRe = /\b(contradicts|refutes|disputes|fails|failed|bug|issue|error|limitation|risk|false|invalid|blocks|denies|deprecated|drop|decline)\b/i;
+  const contradictions = [];
+  const corroborations = [];
+
+  for (let i = 0; i < sources.length; i++) {
+    for (let j = i + 1; j < sources.length; j++) {
+      const a = sources[i];
+      const b = sources[j];
+      const aPos = posRe.test(a.evidence_excerpt);
+      const aNeg = negRe.test(a.evidence_excerpt);
+      const bPos = posRe.test(b.evidence_excerpt);
+      const bNeg = negRe.test(b.evidence_excerpt);
+
+      if ((aPos && !aNeg && bNeg && !bPos) || (aNeg && !aPos && bPos && !bNeg)) {
+        contradictions.push({
+          pair: `${a.source_id} (${a.host || a.tree}) vs ${b.source_id} (${b.host || b.tree})`,
+          a_summary: `${a.source_id}: ${a.evidence_excerpt.slice(0, 180)}`,
+          b_summary: `${b.source_id}: ${b.evidence_excerpt.slice(0, 180)}`
+        });
+      } else {
+        const shared = [...tokenSet(a.evidence_excerpt)].filter(w => tokenSet(b.evidence_excerpt).has(w));
+        if (shared.length >= 4 && ((aPos && bPos) || (aNeg && bNeg))) {
+          corroborations.push({
+            pair: `${a.source_id} + ${b.source_id}`,
+            shared_terms: shared.slice(0, 8)
+          });
+        }
+      }
+    }
+  }
+
+  return { corroborations, contradictions };
+}
+
+/* ----------------------------------------------------------------------------
+ * 5. AI REPLY, TAGGING & VERDICT LAYER (READS COLLATED DATA ONLY)
+ * ---------------------------------------------------------------------------- */
+const AI_REPLY_SYS = `You are Compass's response and verdict synthesizer.
+The search engine has already collected, deduplicated, and cross-checked the sources. Your job is ONLY to read the collated evidence packet, reply clearly to the user's question, tag claims with exact source IDs, and state a verdict.
+
+Strict rules:
+- NEVER apologize with phrases like "sorry you're right" or "I didn't search that correct".
+- Base factual statements strictly on the provided independent_sources. Tag every sourced statement inline with [S#] (e.g. [S1] or [S1, S3]).
+- Any deduction, synthesis, or general conclusion not directly stated in an evidence_excerpt MUST be explicitly tagged [INFERENCE] and MUST NOT be given an [S#] tag.
+- Explicitly report any contradictions found between independent sources and note any inaccessible/blocked sources.
+- End with a clear **Verdict** section stating what is verified, what is contested/contradicted, and what remains unverified from retrieved sources.
+- If zero independent sources were retrieved, state plainly that no verified sources were returned by the search engine rather than inventing facts.`;
+
+const AI_AUDIT_FIX_SYS = `You are Compass's citation and verdict editor.
+Fix ONLY the listed verification issues in the response using the collated evidence packet.
+Never invent [S#] citations, never remove [INFERENCE] tags from unquoted deductions, and never add apologetic filler.
+Return ONLY the corrected response.`;
+
+async function callAI(systemPrompt, userPrompt, temperature = 0.1) {
+  const { url, key, model, timeoutSec } = CONFIG.ai;
+  if (!url || !key || !model) {
+    throw new Error("Configure AI Endpoint URL, AI API Key, and AI Model ID in Settings to generate the AI reply & verdict.");
+  }
+
+  const ctl = new AbortController();
+  const onAbort = () => ctl.abort();
+  ABORT_CTL?.signal.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => ctl.abort(), (timeoutSec || 240) * 1000);
+  const t0 = performance.now();
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      signal: ctl.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + key
+      },
+      body: JSON.stringify({
+        model,
+        temperature,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ]
+      })
+    });
+    const raw = await res.text();
+    if (!res.ok) {
+      throw new Error(`AI HTTP ${res.status} at "${STAGE}": ${raw.slice(0, 250)}`);
+    }
+    const data = JSON.parse(raw);
+    const content = (data.choices?.[0]?.message?.content || "").trim();
+    dbg(`[${STAGE}] AI replied in ${Math.round(performance.now() - t0)}ms (${content.length} chars)`);
+    if (!content) throw new Error(`Empty AI response at "${STAGE}".`);
+    return content;
+  } finally {
+    clearTimeout(timer);
+    ABORT_CTL?.signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function verifyAIResponse(replyText, dedup, crossCheck) {
+  const issues = [];
+  const validIds = new Set(dedup.independent_sources.map(s => s.source_id));
+  const lower = String(replyText || "").toLowerCase();
+
+  for (const phrase of BANNED_APOLOGY_PHRASES) {
+    if (lower.includes(phrase)) {
+      issues.push({ type: "apology_filler", detail: `Banned phrase detected: "${phrase}"` });
+    }
+  }
+
+  const bracketMatches = [...String(replyText || "").matchAll(/\[([^\]]+)\]/g)];
+  let validCitations = 0;
+
+  for (const m of bracketMatches) {
+    const inside = m[1].trim();
+    if (inside.toUpperCase() === "INFERENCE") continue;
+    const parts = inside.split(/[,\s]+/).map(p => p.trim()).filter(Boolean);
+    for (const p of parts) {
+      if (!validIds.has(p)) {
+        issues.push({ type: "invalid_citation", detail: `Citation "${p}" is not in independent sources [${[...validIds].join(", ")}]` });
+      } else {
+        validCitations++;
+      }
+    }
+  }
+
+  if (dedup.independent_sources.length > 0 && validCitations === 0) {
+    issues.push({ type: "missing_citations", detail: "Independent sources exist, but no valid [S#] tags were included." });
+  }
+
+  if (crossCheck.contradictions.length > 0 && !/contradict|conflict|disagree|versus|vs\b/i.test(replyText)) {
+    issues.push({ type: "contradiction_omitted", detail: `${crossCheck.contradictions.length} cross-source contradiction(s) not explicitly addressed.` });
+  }
+
+  if (dedup.inaccessible_sources.length > 0 && !/inaccessible|blocked|paywall|could not be fetched|unfetched/i.test(replyText)) {
+    issues.push({ type: "inaccessible_omitted", detail: `${dedup.inaccessible_sources.length} inaccessible source(s) not noted.` });
+  }
+
+  if (!/\bverdict\b/i.test(replyText)) {
+    issues.push({ type: "missing_verdict", detail: "Missing explicit Verdict section." });
+  }
+
+  return {
+    passed: issues.length === 0,
+    validCitations,
+    hasInferenceTag: /\[inference\]/i.test(replyText),
+    issues
+  };
+}
+
+/* ----------------------------------------------------------------------------
+ * 6. MAIN PIPELINE RUNNER
+ * ---------------------------------------------------------------------------- */
+async function runPipeline() {
+  const query = $("query").value.trim();
+  if (!query || RUNNING) return;
+
+  RUNNING = true;
+  ABORT_CTL = new AbortController();
+  $("go").disabled = true;
+  $("stop").disabled = false;
+  ["vet", "pln", "src", "xrf"].forEach(id => { $(id).textContent = ""; });
+  $("out").textContent = "";
+
+  const trees = $("trees").value.split(",").map(s => s.trim()).filter(Boolean);
+  const officialDomains = $("officialDomains").value.split(",").map(s => s.trim()).filter(Boolean);
+  const shouldFetch = $("fetchPages").value === "true";
+  const maxPerQuery = clamp(parseInt($("maxPerQuery").value, 10) || 5, 1, 15);
+  const maxPasses = clamp(parseInt($("cMaxPasses").value, 10) || CONFIG.maxVetoPasses, 1, 4);
+
+  try {
+    // Step 1: Computational query & official/tree plan
+    setStatus("Step 1/5: Building sub-queries & official/tree search tasks…");
+    const plan = buildSearchTasks(query, trees, officialDomains);
+    $("pln").textContent = JSON.stringify(plan, null, 2);
+
+    // Step 2: Parallel search execution
+    setStatus("Step 2/5: Running parallel multi-tree searches…");
+    const { hits, taskErrors } = await executeParallelSearches(plan.tasks, maxPerQuery);
+
+    // Step 3: Live content extraction
+    const enrichedHits = await enrichHitsWithContent(hits, shouldFetch);
+
+    // Step 4: Two-level deduplication, independence & contradiction math
+    setStatus("Step 4/5: Deduplicating, checking source independence & cross-referencing…");
+    const dedup = collateAndDeduplicate(enrichedHits, officialDomains);
+    const crossCheck = analyzeCrossSourceAgreement(dedup.independent_sources);
+
+    $("src").textContent = JSON.stringify({
+      task_errors: taskErrors,
+      deduplication: dedup,
+      raw_and_extracted_hits: enrichedHits
+    }, null, 2);
+
+    const collatedPacket = {
+      query,
+      sub_queries: plan.sub_queries,
+      source_stats: {
+        raw_hits: dedup.total_raw_hits,
+        exact_duplicates_removed: dedup.exact_duplicates_removed,
+        syndicated_copies_collapsed: dedup.syndicated_copies_collapsed,
+        independent_sources: dedup.independent_source_count,
+        trees_represented: dedup.trees_represented,
+        inaccessible_count: dedup.inaccessible_sources.length
+      },
+      independent_sources: dedup.independent_sources.map(s => ({
+        source_id: s.source_id,
+        tree: s.tree,
+        is_official_or_primary: s.is_official_or_primary,
+        host: s.host,
+        title: s.title,
+        url: s.url,
+        corroborating_copies: s.corroborating_copies,
+        evidence_excerpt: s.evidence_excerpt
+      })),
+      inaccessible_sources: dedup.inaccessible_sources.map(x => ({
+        raw_id: x.raw_id,
+        title: x.title,
+        url: x.url,
+        reason: x.access_status
+      })),
+      cross_check: crossCheck
+    };
+
+    $("xrf").textContent = JSON.stringify(collatedPacket, null, 2);
+
+    // Step 5: AI reads collated packet to reply, tag claims, and deliver verdict
+    setStatus("Step 5/5: AI synthesizing reply, source tags & verdict from collated data…");
+    let reply = await callAI(
+      AI_REPLY_SYS,
+      `Collated Evidence Packet:\n${JSON.stringify(collatedPacket, null, 2)}`,
+      0.1
+    );
+
+    let check = verifyAIResponse(reply, dedup, crossCheck);
+    const auditHistory = [{ pass: 1, ...check }];
+
+    for (let p = 2; p <= maxPasses && !check.passed; p++) {
+      setStatus(`Step 5/5: Verifying & fixing AI citations/verdict (pass ${p}/${maxPasses})…`);
+      reply = await callAI(
+        AI_AUDIT_FIX_SYS,
+        `Issues found:\n${check.issues.map(i => `- [${i.type}] ${i.detail}`).join("\n")}\n\nCollated Evidence Packet:\n${JSON.stringify(collatedPacket, null, 2)}\n\nCurrent Response:\n${reply}`,
+        0.05
+      );
+      check = verifyAIResponse(reply, dedup, crossCheck);
+      auditHistory.push({ pass: p, ...check });
+    }
+
+    $("out").textContent = reply;
+
+    const pillClass = check.passed && dedup.independent_source_count > 0 ? "ok" : "warn";
+    $("vet").innerHTML =
+      `<span class="pill ${pillClass}">${check.passed ? "VERIFIED PACKET & TAGGED VERDICT" : "AUDIT WARNINGS"}</span> ` +
+      `Independent Sources: <strong>${dedup.independent_source_count}</strong> ` +
+      `(collapsed ${dedup.exact_duplicates_removed} exact + ${dedup.syndicated_copies_collapsed} syndicated) · ` +
+      `Contradictions: <strong>${crossCheck.contradictions.length}</strong> · ` +
+      `Valid [S#] Tags: <strong>${check.validCitations}</strong> · ` +
+      `[INFERENCE] Used: <strong>${check.hasInferenceTag ? "yes" : "no"}</strong>\n\n` +
+      JSON.stringify(auditHistory, null, 2);
+
+    setStatus(check.passed ? "Done: search collated and AI verdict verified." : "Done: completed with verification notes.");
+  } catch (err) {
+    $("out").textContent = `Execution Error\n${err.message}\n\nSee Step 4 (Execution & Network Trace Log) below.`;
+    dbg("FATAL: " + err.message);
+    $("dbgd").open = true;
+    setStatus(`Failed at: ${STAGE}`);
+  } finally {
+    RUNNING = false;
+    ABORT_CTL = null;
+    $("go").disabled = false;
+    $("stop").disabled = true;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * STORAGE & ENDPOINT TESTERS
+ * ---------------------------------------------------------------------------- */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+};
+
+["url", "adapter", "key", "fetchProxy"].forEach(f => {
+  const v = store.get("compass_s_" + f);
+  if (v !== null) CONFIG.search[f] = v;
+});
+["url", "key", "model"].forEach(f => {
+  const v = store.get("compass_ai_" + f);
+  if (v !== null) CONFIG.ai[f] = v;
+});
+
+$("sUrl").value = CONFIG.search.url;
+$("sAdapter").value = CONFIG.search.adapter;
+$("sKey").value = CONFIG.search.key;
+$("fProxy").value = CONFIG.search.fetchProxy;
+$("cUrl").value = CONFIG.ai.url;
+$("cKey").value = CONFIG.ai.key;
+$("cModel").value = CONFIG.ai.model;
+
+function saveAllConfig() {
+  CONFIG.search.url = $("sUrl").value.trim();
+  CONFIG.search.adapter = $("sAdapter").value;
+  CONFIG.search.key = $("sKey").value.trim();
+  CONFIG.search.fetchProxy = $("fProxy").value.trim();
+  CONFIG.ai.url = $("cUrl").value.trim();
+  CONFIG.ai.key = $("cKey").value.trim();
+  CONFIG.ai.model = $("cModel").value.trim().replace(/^models\//i, "");
+
+  ["url", "adapter", "key", "fetchProxy"].forEach(f => store.set("compass_s_" + f, CONFIG.search[f]));
+  ["url", "key", "model"].forEach(f => store.set("compass_ai_" + f, CONFIG.ai[f]));
+}
+
+$("cSave").onclick = () => {
+  saveAllConfig();
+  $("cMsg").textContent = "Saved search, fetch, and AI settings locally.";
+};
+
+$("cTest").onclick = async () => {
+  saveAllConfig();
+  const lines = [];
+  STAGE = "Endpoint Test";
+
+  try {
+    const sRes = await runSingleSearchTask({ tree: "test", query: "official documentation test", domainHint: "test" }, 2);
+    lines.push(`Search endpoint OK: returned ${sRes.length} normalized hit(s).`);
+  } catch (e) {
+    lines.push(`Search endpoint check: ${e.message}`);
+  }
+
+  try {
+    const aiRes = await callAI("Reply with exact word: ready", "ping", 0);
+    lines.push(`AI reply endpoint OK: "${aiRes.slice(0, 50)}"`);
+  } catch (e) {
+    lines.push(`AI reply endpoint check: ${e.message}`);
+  }
+
+  $("cMsg").textContent = lines.join("\n");
+};
+
+$("go").onclick = runPipeline;
+$("stop").onclick = () => { if (ABORT_CTL) ABORT_CTL.abort(); };
+$("cp").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("out").textContent);
+    $("cp").textContent = "Copied";
+    setTimeout(() => { $("cp").textContent = "Copy Output"; }, 1400);
+  } catch (_) {}
+};
+</script>
+</body>
+</html>
