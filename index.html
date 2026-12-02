@@ -20,7 +20,7 @@ button.ghost{border:0;background:none;color:var(--mut);padding:4px 0}
 button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 textarea,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 13px;width:100%}
 textarea{resize:vertical;min-height:70px}
-.bar{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px}
 #st{flex:1;color:var(--mut);font-size:13px}
 #trail{margin:26px 0 0;padding:0;list-style:none;font-size:13.5px}
 #trail li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);color:var(--mut)}
@@ -68,10 +68,9 @@ dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 <strong>Settings</strong>
 <label for="cu">Chat endpoint (OpenAI-compatible)</label><input id="cu">
 <label for="ck">API key (kept in this browser only)</label><input id="ck" type="password">
-<label for="cm">Main model (writes the answer)</label><input id="cm">
-<label for="cf">Fast model (planning and web search, separate quota)</label><input id="cf">
-<label for="cr">Requests per minute, per model</label><input id="cr" type="number" min="1" max="60">
-<div class="bar"><span id="cs"></span><button id="ct">Test</button><button class="go" id="cv">Save</button></div>
+<label for="cm">Model (used for planning, search and writing)</label><input id="cm" list="ml" autocomplete="off"><datalist id="ml"></datalist>
+<p id="cs" style="font-size:13px;color:var(--mut);margin:12px 0 0;min-height:1.2em"></p>
+<div class="bar"><button id="cl">Load models</button><button id="ct">Test</button><button class="go" id="cv">Save</button></div>
 </dialog>
 
 <script>
@@ -85,13 +84,14 @@ dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const sleep=ms=>new Promise((res,rej)=>{const t=setTimeout(res,ms);ctl?.signal.addEventListener("abort",()=>{clearTimeout(t);rej(new DOMException("Aborted","AbortError"))},{once:true})});
+const errMsg=raw=>{try{return JSON.parse(raw).error?.message||String(raw).slice(0,160)}catch(_){return String(raw).slice(0,160)}};
 const STOP=new Set("the and for are but not with from that this have has had was were will would could should what when where which who whom why how does did into about than then them they their there here your can may might all any both each more most other some such only own same too very just also vs versus between".split(" "));
-const CFG={url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:"",model:"gemini-2.5-flash",fast:"gemini-2.5-flash-lite",rpm:"8"};
-const TODAY=new Date().toDateString(),FAST=()=>CFG.fast||CFG.model;
-const WEB={ok:0,fail:0,reason:""};
+const CFG={url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:"",model:"gemini-2.5-flash"};
+const TODAY=new Date().toDateString();
+const WEB={ok:0,fail:0,reason:"",dead:""};
 const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}}};
-["url","key","model","fast","rpm"].forEach(f=>{const v=store.get("compass4_"+f);if(v!==null)CFG[f]=v});
+["url","key","model"].forEach(f=>{const v=store.get("compass4_"+f);if(v!==null)CFG[f]=v});
 const isGem=()=>/generativelanguage\.googleapis\.com/i.test(CFG.url)&&CFG.key;
 
 let ctl=null,running=false,TRACE=[];
@@ -102,25 +102,27 @@ async function pool(items,n,fn){const out=[];let i=0;
   await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){log("task error: "+e.message);out[k]=null}}}));return out}
 
 const GATES={};
-async function gate(model){const g=GATES[model]||(GATES[model]={next:0}),gap=60000/Math.max(1,+CFG.rpm||8),now=Date.now(),at=Math.max(now,g.next);
-  g.next=at+gap;if(at>now){status(`Pacing requests to stay under the rate limit (${Math.ceil((at-now)/1000)}s)…`);await sleep(at-now)}}
-async function fx(url,opt={},tries=4,model){
+async function gate(m){const g=GATES[m]||(GATES[m]={next:0,gap:0}),now=Date.now(),at=Math.max(now,g.next);g.next=at+g.gap;
+  if(at>now){status(`Waiting out the rate limit (${Math.ceil((at-now)/1000)}s)…`);await sleep(at-now)}}
+async function fx(url,opt={},tries=5,model){
   for(let a=0;a<tries;a++){
     if(model)await gate(model);
-    const r=await fetch(url,{...opt,signal:ctl?.signal});
+    let r;try{r=await fetch(url,{...opt,signal:ctl?.signal})}catch(e){if(e.name==="AbortError")throw e;throw new Error("Network or CORS error. With Gemini this usually means a wrong model name or endpoint.")}
     if((r.status===429||r.status===503)&&a<tries-1){
       const b=await r.clone().text();
-      if(/PerDay/i.test(b))throw new Error(`Daily quota used up for ${model}. Switch model in Settings or retry later.`);
-      const ra=+(b.match(/"retryDelay":\s*"(\d+)/)||[])[1],d=ra?Math.min(60,ra+2):3*2**a;
-      log(`HTTP ${r.status} on ${model||"request"}, waiting ${d}s`);status(`Rate limited, waiting ${d}s…`);await sleep(d*1000);continue}
+      if(/PerDay/i.test(b))throw new Error(`Daily quota used up for ${model}. Try another model or retry later.`);
+      const ra=+(b.match(/"retryDelay":\s*"(\d+)/)||[])[1],d=ra?Math.min(45,ra+1):2*2**a,g=GATES[model];
+      if(g)g.gap=Math.min(8000,Math.max(2500,g.gap*1.5));
+      log(`HTTP ${r.status}, waiting ${d}s`);status(`Rate limited, waiting ${d}s…`);await sleep(d*1000);continue}
+    const g=GATES[model];if(g)g.gap=g.gap<400?0:g.gap*0.6;
     return r}}
 
 async function chat(system,user,temp=0.1,model=CFG.model){
   if(!CFG.url||!CFG.key||!CFG.model)throw new Error("Add your endpoint, key and model in Settings.");
   const r=await fx(CFG.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+CFG.key},
-    body:JSON.stringify({model,temperature:temp,messages:[{role:"system",content:system},{role:"user",content:user}]})},4,model);
+    body:JSON.stringify({model,temperature:temp,messages:[{role:"system",content:system},{role:"user",content:user}]})},5,model);
   const raw=await r.text();
-  if(!r.ok)throw new Error(`HTTP ${r.status}: ${raw.slice(0,200)}`);
+  if(!r.ok){const e=new Error(`HTTP ${r.status}: ${errMsg(raw)}`);e.http=r.status;throw e}
   const t=(JSON.parse(raw).choices?.[0]?.message?.content||"").trim();
   if(!t)throw new Error("Empty model response.");return t}
 
@@ -141,30 +143,31 @@ Rules:
 - 1-6 tasks. depth quick=1-2, standard=3-4, deep=5-6 (by how complex the question is).`;
 
 function fallbackPlan(q){
-  const subs=q.split(/\b(?:vs\.?|versus|compared to|against)\b/i).map(s=>s.replace(/[?.!]/g,"").trim()).filter(Boolean);
+  const subs=q.replace(/\b(?:who(?:'s| is| would)? (?:win|wins|stronger|better))\b/ig,"").split(/\b(?:vs\.?|versus|compared to|against)\b/i).map(s=>s.replace(/[?.!]/g,"").replace(/^the /i,"").trim()).filter(Boolean);
   const subjects=subs.length>1?subs.slice(0,4):[q];const tasks=[];
   for(const s of subjects)for(const a of ["background and facts","evidence, criticism and limits"])tasks.push({subject:s,aspect:a,queries:[`${s} ${a}`,s],trees:["web","wiki","papers"],wikis:[]});
   return{type:subjects.length>1?"comparison":"other",hypothetical:false,depth:"standard",subjects,dimensions:[],tasks}}
 
 async function makePlan(q){
   try{
-    const t=await chat(PLAN_SYS,"Question:\n"+q,0.2,FAST());const p=JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
+    const t=await chat(PLAN_SYS,"Question:\n"+q,0.2);const p=JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
     const tasks=(p.tasks||[]).filter(x=>x&&x.subject&&Array.isArray(x.queries)&&x.queries.length).slice(0,6).map(x=>({
       subject:String(x.subject),aspect:String(x.aspect||"overview"),queries:x.queries.slice(0,3).map(String),
       trees:(x.trees||["web","wiki"]).filter(z=>["web","wiki","papers"].includes(z)),
       wikis:(x.wikis||[]).map(w=>String(w).replace(/^https?:\/\//,"").replace(/\/.*$/,"")).filter(w=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(w)).slice(0,2)}));
     if(!tasks.length)throw new Error("no tasks");
     return{type:p.type||"other",hypothetical:!!p.hypothetical,depth:p.depth||"standard",subjects:p.subjects||[...new Set(tasks.map(t=>t.subject))],dimensions:p.dimensions||[],tasks}
-  }catch(e){log("Planner fallback: "+e.message);return fallbackPlan(q)}}
+  }catch(e){if(e.http||/Network|Daily|Add your/.test(e.message))throw e;log("Planner fallback: "+e.message);return fallbackPlan(q)}}
 
 /* ---------- 2 GATHER: source trees ---------- */
 async function gWeb(queries,focus){
-  const m=FAST().replace(/^models\//,"");
+  if(WEB.dead){WEB.fail++;return[]}
+  const m=CFG.model.replace(/^models\//,"");
   const r=await fx(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(CFG.key)}`,
    {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
     contents:[{role:"user",parts:[{text:`Research with live web search. Focus: ${focus}\nSearch angles: ${queries.join(" | ")}\nReport concrete findings: figures, dates, who said what, official statements, and where sources disagree. Prefer primary and official sources. No filler.`}]}],
-    tools:[{google_search:{}}],generationConfig:{temperature:0.1}})},4,m);
-  const raw=await r.text();if(!r.ok){log(`web tree HTTP ${r.status}`);WEB.fail++;WEB.reason=`HTTP ${r.status}`;return[]}
+    tools:[{google_search:{}}],generationConfig:{temperature:0.1}})},5,m);
+  const raw=await r.text();if(!r.ok){const msg=`HTTP ${r.status}: ${errMsg(raw)}`;log("web tree "+msg);WEB.fail++;WEB.reason=msg;if([400,401,403,404].includes(r.status))WEB.dead=msg;return[]}
   WEB.ok++;
   const c=JSON.parse(raw).candidates?.[0]||{},meta=c.groundingMetadata||{},chunks=meta.groundingChunks||[];
   const digest=(c.content?.parts||[]).map(p=>p.text||"").join(" ").trim();
@@ -212,7 +215,7 @@ function row(t,state,n){
 
 async function runTasks(tasks){
   const all=[];
-  await pool(tasks,3,async t=>{row(t,"run");const h=await collect(t);t.found=h.length;t.chars=h.reduce((a,x)=>a+x.text.length,0);
+  await pool(tasks,4,async t=>{row(t,"run");const h=await collect(t);t.found=h.length;t.chars=h.reduce((a,x)=>a+x.text.length,0);
     row(t,t.found>=2&&t.chars>600?"done":"thin",t.found);all.push(...h)});
   return all}
 
@@ -228,9 +231,7 @@ function gaps(tasks,hits,plan){
       trees:["web","wiki","papers"],wikis:t.wikis})}
   return out.slice(0,3)}
 
-</script>
-<script>
-/* ---------- 4 VET ---------- */
+   /* ---------- 4 VET ---------- */
 const toks=s=>new Set(norm(s).split(" ").filter(w=>w.length>3&&!STOP.has(w)));
 const jac=(a,b)=>{if(!a.size||!b.size)return 0;let i=0;for(const x of a)if(b.has(x))i++;return i/(a.size+b.size-i)};
 const hostOf=h=>{if(h.host)return h.host;try{return new URL(h.url).hostname.replace(/^www\./,"")}catch(_){return""}};
@@ -311,7 +312,7 @@ function md(src,srcs){
 /* ---------- main ---------- */
 async function run(){
   const q=$("q").value.trim();if(!q||running)return;
-  running=true;ctl=new AbortController();TRACE=[];WEB.ok=WEB.fail=0;WEB.reason="";
+  running=true;ctl=new AbortController();TRACE=[];WEB.ok=WEB.fail=0;WEB.reason=WEB.dead="";const t0=Date.now();
   $("go").disabled=true;$("stop").hidden=false;$("trail").innerHTML="";$("out").innerHTML="";$("sd").hidden=$("ad").hidden=true;
   try{
     status("Planning what to look for…");
@@ -321,12 +322,12 @@ async function run(){
     if(!isGem())log("No Gemini key: live web tree is off. Using wikis and papers only.");
     status(`Searching ${plan.tasks.length} angles in parallel…`);
     let hits=await runTasks(plan.tasks);
+    if(isGem()&&!WEB.ok)throw new Error(`Live web search failed: ${WEB.reason||"no results"}. Open Settings, tap Load models, pick one from the list, then tap Test.`);
     if(plan.depth!=="quick"){
       const g=gaps(plan.tasks,hits,plan);
       if(g.length){g.forEach((t,i)=>t.id="b"+i);status(`Deepening ${g.length} thin spot${g.length>1?"s":""}…`);hits=hits.concat(await runTasks(g))}}
     status("Checking independence and conflicts…");
     const v=vet(hits),conf=conflicts(v.srcs);
-    if(isGem()&&!WEB.ok)throw new Error(`Live web search failed (${WEB.reason||"no results"}). Wikipedia alone can't answer this reliably, so I stopped instead of guessing. Wait a minute and run again, or lower requests per minute in Settings.`);
     if(!v.srcs.length)throw new Error("No sources came back. Check your key in Settings, or your connection.");
     const prim=v.srcs.filter(x=>x.tier==="primary").length,nonWiki=v.srcs.filter(x=>x.tree!=="wiki").length;
     const note=`${v.srcs.length} sources, ${prim} primary, live web ${isGem()?WEB.ok+" ok / "+WEB.fail+" failed":"off"}`;
@@ -343,7 +344,7 @@ async function run(){
     log("PLAN "+JSON.stringify({type:plan.type,depth:plan.depth,subjects:plan.subjects,dimensions:plan.dimensions}));
     log(`VET ${v.srcs.length} independent, ${v.dupes} duplicates, ${v.echo} echoes, ${conf.length} conflict candidates`);
     log("AUDIT "+JSON.stringify(hist.map(h=>({passed:h.ok,citations:h.cites,issues:h.issues}))));
-    status((a.ok?"Done. ":"Done, with audit notes. ")+note);
+    status((a.ok?"Done":"Done, with audit notes")+` in ${Math.round((Date.now()-t0)/1000)}s. `+note);
   }catch(e){
     if(e.name==="AbortError")status("Stopped.");
     else{$("out").innerHTML=`<p>${esc(e.message)}</p>`;log("FATAL "+e.message);$("ad").hidden=false;status("Failed.")}
@@ -353,16 +354,23 @@ $("go").onclick=run;$("stop").onclick=()=>ctl?.abort();
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();run()}});
 
 /* settings */
-$("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;$("cf").value=CFG.fast;$("cr").value=CFG.rpm;
+$("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;
 $("gear").onclick=()=>$("cfg").showModal();
-const save=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim().replace(/^models\//,"");CFG.fast=$("cf").value.trim().replace(/^models\//,"");CFG.rpm=$("cr").value.trim()||"8";
-  ["url","key","model","fast","rpm"].forEach(f=>store.set("compass4_"+f,CFG[f]))};
+const save=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim().replace(/^models\//,"");
+  ["url","key","model"].forEach(f=>store.set("compass4_"+f,CFG[f]))};
 $("cv").onclick=()=>{save();$("cfg").close()};
-$("ct").onclick=async()=>{save();$("cs").textContent="Testing…";ctl=new AbortController();
-  try{await chat("Reply with: ok","ping",0);const h=isGem()?await gWeb(["Wikipedia"],"what Wikipedia is"):[];
-    $("cs").textContent=isGem()?`Chat OK. Live web: ${h.length?"on":"no results"}.`:"Chat OK. Live web needs a Gemini endpoint."}
-  catch(e){$("cs").textContent=e.message.slice(0,90)}finally{ctl=null}};
-   
+$("cl").onclick=async()=>{save();const o=$("cs");o.textContent="Loading models…";
+  try{const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(CFG.key)}`),d=await r.json();
+    if(!r.ok)throw new Error(errMsg(JSON.stringify(d)));
+    const n=(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,"")).filter(x=>/gemini/i.test(x));
+    $("ml").innerHTML=n.map(x=>`<option value="${esc(x)}">`).join("");o.textContent=`${n.length} models your key can use. Clear the Model box and tap it to pick one.`}
+  catch(e){o.textContent="Could not load models: "+e.message}};
+$("ct").onclick=async()=>{save();const o=$("cs");ctl=new AbortController();WEB.dead=WEB.reason="";
+  try{o.textContent="Testing chat…";await chat("Reply with: ok","ping",0);
+    if(!isGem()){o.textContent="Chat OK. Live web needs a Gemini endpoint and key.";return}
+    o.textContent="Chat OK. Testing web search…";const h=await gWeb(["Wikipedia"],"what Wikipedia is");
+    o.textContent=h.length?"Chat OK. Web search OK.":"Chat OK. Web search failed: "+(WEB.reason||"no results")}
+  catch(e){o.textContent=e.message.slice(0,200)}finally{ctl=null}};
 </script>
 </body>
    </html>
