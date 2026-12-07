@@ -3,374 +3,314 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Compass</title>
+<title>Loom</title>
 <style>
-:root{--bg:#f6f7f9;--ink:#11151c;--mut:#667080;--line:#dde1e8;--ac:#1f4fd8;--card:#ffffff;--ok:#1b7a4b;--warn:#a35f00}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1015;--ink:#e7eaf0;--mut:#8b94a5;--line:#242a35;--ac:#7da2ff;--card:#141922;--ok:#4cc38a;--warn:#e6a23c}}
+:root{--bg:#f6f7f9;--ink:#11151c;--mut:#667080;--line:#dde1e8;--ac:#0f766e;--card:#fff;--me:#e7ecf3;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1015;--ink:#e7eaf0;--mut:#8b94a5;--line:#242a35;--ac:#4fd1c5;--card:#141922;--me:#1b2230;--bad:#f97066}}
 *{box-sizing:border-box}
+html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:700px;margin:0 auto;padding:28px 20px 80px}
-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:22px}
+main{max-width:720px;height:100%;margin:0 auto;padding:16px 18px;display:flex;flex-direction:column}
+header{display:flex;gap:14px;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--line)}
 h1{font:600 20px/1 system-ui;margin:0;letter-spacing:-.01em}
+#pj{color:var(--mut);font-size:13px;flex:1}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px}
 button.go{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
-@media(prefers-color-scheme:dark){button.go{color:#08101f}}
+@media(prefers-color-scheme:dark){button.go{color:#04201d}}
+button.ghost{border:0;background:none;color:var(--mut);padding:2px 0;font-size:13px}
 button:disabled{opacity:.45;cursor:default}
-button.ghost{border:0;background:none;color:var(--mut);padding:4px 0}
 button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-textarea,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 13px;width:100%}
-textarea{resize:vertical;min-height:70px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin-top:10px}
-#st{flex:1;color:var(--mut);font-size:13px}
-#trail{margin:26px 0 0;padding:0;list-style:none;font-size:13.5px}
-#trail li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);color:var(--mut)}
-#trail li b{color:var(--ink);font-weight:600}
-#trail .n{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
-#trail i{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none;align-self:center}
-#trail li.run i{background:var(--ac);animation:p 1s infinite alternate}
-#trail li.done i{background:var(--ok)}
-#trail li.thin i{background:var(--warn)}
-@keyframes p{to{opacity:.25}}
-@media(prefers-reduced-motion:reduce){#trail li.run i{animation:none}}
-#out{margin-top:30px;font:17px/1.75 Charter,"Iowan Old Style",Georgia,serif;max-width:66ch}
-#out h2,#out h3,#out h4{font-family:system-ui,sans-serif;letter-spacing:-.01em;line-height:1.3;margin:1.8em 0 .5em}
-#out h2{font-size:20px}#out h3{font-size:17px}#out h4{font-size:15px}
-#out p{margin:.8em 0}#out ul,#out ol{padding-left:1.3em}#out li{margin:.3em 0}
-#out code{font-size:.88em;background:var(--card);padding:1px 5px;border-radius:4px}
-.tw{overflow-x:auto;margin:1em 0}
-table{border-collapse:collapse;font:14px/1.45 system-ui,sans-serif;min-width:100%}
-th,td{border-bottom:1px solid var(--line);padding:7px 10px 7px 0;text-align:left;vertical-align:top}
-a.cite{font:600 11px system-ui;color:var(--ac);text-decoration:none;border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-left:2px;vertical-align:super;line-height:1.4}
-a.cite:hover{background:var(--ac);color:var(--bg)}
-.inf{font:italic 12px system-ui;color:var(--mut);border-bottom:1px dotted var(--mut)}
-details{margin-top:22px;border-top:1px solid var(--line);padding-top:10px;font-size:13.5px}
+#log{flex:1;overflow-y:auto;padding:18px 0}
+.m{margin:0 0 16px;max-width:92%;white-space:pre-wrap;word-break:break-word}
+.m.u{margin-left:auto;background:var(--me);padding:9px 13px;border-radius:12px}
+.m.s{color:var(--mut);font-size:13.5px}
+.m.e{color:var(--bad)}
+.m code{font:.88em ui-monospace,Menlo,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:4px}
+details{margin-top:8px;font-size:13px;white-space:normal}
 summary{cursor:pointer;color:var(--mut)}
-.src{padding:4px 0;display:flex;gap:8px}.src span{color:var(--mut);flex:none;min-width:2.2em}
-.src a{color:var(--ink);word-break:break-word}
-pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}
+pre{white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:6px 0 0}
+.bar{display:flex;gap:10px;align-items:flex-end;padding-top:10px;border-top:1px solid var(--line)}
+textarea,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{resize:none;max-height:140px}
 dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(460px,92vw)}
 dialog::backdrop{background:#0008}
 dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Compass</h1><button class="ghost" id="gear">Settings</button></header>
-<textarea id="q" placeholder="Ask anything, compare two things, or test a claim"></textarea>
-<div class="bar"><span id="st">Ready. Ctrl+Enter to run.</span><button id="stop" hidden>Stop</button><button class="go" id="go">Research</button></div>
-<ul id="trail"></ul>
-<article id="out"></article>
-<details id="sd" hidden><summary id="ss">Sources</summary><div id="sl"></div></details>
-<details id="ad" hidden><summary>Plan, audit and trace</summary><pre id="tr"></pre></details>
+<header><h1>Loom</h1><span id="pj"></span><button class="ghost" id="ld">Load folder</button><button class="ghost" id="demo">Demo project</button><button class="ghost" id="un">Undo</button><button class="ghost" id="gear">Settings</button></header>
+<div id="log"></div>
+<div class="bar"><textarea id="q" rows="1" placeholder="Describe what to build, change or fix"></textarea><button class="go" id="go">Send</button></div>
 </main>
-
 <dialog id="cfg">
 <strong>Settings</strong>
 <label for="cu">Chat endpoint (OpenAI-compatible)</label><input id="cu">
 <label for="ck">API key (kept in this browser only)</label><input id="ck" type="password">
-<label for="cm">Model (used for planning, search and writing)</label><input id="cm" list="ml" autocomplete="off"><datalist id="ml"></datalist>
-<p id="cs" style="font-size:13px;color:var(--mut);margin:12px 0 0;min-height:1.2em"></p>
-<div class="bar"><button id="cl">Load models</button><button id="ct">Test</button><button class="go" id="cv">Save</button></div>
+<label for="cm">Model</label><input id="cm">
+<div class="row"><button id="cc">Cancel</button><button class="go" id="cv">Save</button></div>
 </dialog>
+<input type="file" id="fi" webkitdirectory multiple hidden>
 
+<script src="https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.js"></script>
 <script>
-/* COMPASS — the AI plans and writes; the engine in between does the work.
-   1 PLAN   AI turns any question into subjects x aspects x search angles (JSON). No topic is hard-coded.
-   2 GATHER engine runs every task in parallel across independent source trees (live web, wikis, papers).
-   3 DEEPEN engine measures coverage per task and per subject, then re-searches the thin spots.
-   4 VET    dedupe, source-independence clustering, conflict candidates.
-   5 WRITE  AI reads only the evidence packet, cites [S#], gives a verdict. Audit loop fixes it. */
+/* LOOM v1 slice. The model never sees the whole project and never returns a whole file.
+   INDEX  parse html/css/js into symbols + a cross-language reference graph (ids, classes, handlers, calls)
+   LOCATE score symbols against the request; model gets a signature map + a few source slices
+   PATCH  model returns symbol-addressed edits; engine applies them atomically, rejects ambiguity
+   VERIFY syntax, dangling ids/classes/handlers/files, changed-arity callers; only NEW problems count
+   REPAIR real problems go back to the model (max 2 retries); LEDGER remembers changes; UNDO per patch */
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
-const sleep=ms=>new Promise((res,rej)=>{const t=setTimeout(res,ms);ctl?.signal.addEventListener("abort",()=>{clearTimeout(t);rej(new DOMException("Aborted","AbortError"))},{once:true})});
-const errMsg=raw=>{try{return JSON.parse(raw).error?.message||String(raw).slice(0,160)}catch(_){return String(raw).slice(0,160)}};
-const STOP=new Set("the and for are but not with from that this have has had was were will would could should what when where which who whom why how does did into about than then them they their there here your can may might all any both each more most other some such only own same too very just also vs versus between".split(" "));
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
 const CFG={url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",key:"",model:"gemini-2.5-flash"};
-const TODAY=new Date().toDateString();
-const WEB={ok:0,fail:0,reason:"",dead:""};
-const store={get:k=>{try{return localStorage.getItem(k)}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}}};
-["url","key","model"].forEach(f=>{const v=store.get("compass4_"+f);if(v!==null)CFG[f]=v});
-const isGem=()=>/generativelanguage\.googleapis\.com/i.test(CFG.url)&&CFG.key;
+["url","key","model"].forEach(f=>{const v=store.get("loom1_"+f);if(v!==null)CFG[f]=v});
+let FILES={},HIST=[],LEDGER=[],busy=false;
+const ext=p=>(p.split(".").pop()||"").toLowerCase();
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const nsp=s=>s.replace(/\s+/g," ").trim();
+function resolve(F,n){n=n.replace(/^\.\//,"").split(/[?#]/)[0];return Object.keys(F).find(p=>p===n||p.endsWith("/"+n))}
 
-let ctl=null,running=false,TRACE=[];
-const log=m=>{TRACE.push(new Date().toLocaleTimeString()+"  "+m);$("tr").textContent=TRACE.join("\n")};
-const status=m=>$("st").textContent=m;
+/* ---------- INDEX ---------- */
+function walk(n,f){if(!n||typeof n.type!=="string")return;f(n);for(const k in n){const v=n[k];if(Array.isArray(v))v.forEach(x=>walk(x,f));else if(v&&typeof v.type==="string")walk(v,f)}}
+function sels(s,out){for(const m of s.matchAll(/([.#])(-?[_a-zA-Z][\w-]*)/g))out.push({k:m[1]==="#"?"id":"class",n:m[2]})}
+function parseJS(src){
+  let ast,err;
+  for(const t of["script","module"]){try{ast=acorn.parse(src,{ecmaVersion:"latest",sourceType:t});break}catch(e){err=e}}
+  if(!ast)return{err:err.message,syms:[],uses:[],defs:[],calls:[]};
+  const syms=[],uses=[],defs=[],calls=[];
+  const add=(name,kind,n,ps)=>syms.push({name,kind,start:n.start,end:n.end,argc:ps.length,sig:name+(kind==="function"?"("+ps.map(p=>src.slice(p.start,p.end)).join(", ")+")":" ("+kind+")")});
+  for(const n of ast.body){
+    const d=n.type.startsWith("Export")&&n.declaration?n.declaration:n;
+    if(d.type==="FunctionDeclaration")add(d.id.name,"function",d,d.params);
+    else if(d.type==="ClassDeclaration")add(d.id.name,"class",d,[]);
+    else if(d.type==="VariableDeclaration")d.declarations.forEach(x=>{if(x.id.type==="Identifier"){const f=x.init&&/Function/.test(x.init.type)?x.init:null;add(x.id.name,f?"function":"var",d,f?f.params:[])}});
+  }
+  walk(ast,n=>{
+    if(n.type!=="CallExpression")return;
+    const c=n.callee,m=c.type==="MemberExpression",nm=c.type==="Identifier"?c.name:m&&c.property.name;
+    if(c.type==="Identifier")calls.push({name:nm,argc:n.arguments.length});
+    const a=n.arguments[0];
+    if(nm&&a&&a.type==="Literal"&&typeof a.value==="string"){
+      if(nm==="getElementById")uses.push({k:"id",n:a.value});
+      else if(/^querySelector(All)?$/.test(nm))sels(a.value,uses);
+      else if(nm==="getElementsByClassName")uses.push({k:"class",n:a.value});
+    }
+    if(m&&c.object.type==="MemberExpression"&&c.object.property.name==="classList"){
+      const add=/^(add|toggle)$/.test(c.property.name);
+      n.arguments.forEach(x=>{if(x.type==="Literal"&&typeof x.value==="string")(add?defs:uses).push({k:"class",n:x.value})});
+    }
+  });
+  return{err:null,syms,uses,defs,calls};
+}
+function parseCSS(src){
+  const s=src.replace(/\/\*[\s\S]*?\*\//g,m=>" ".repeat(m.length));
+  const syms=[],uses=[];let depth=0,start=0,head=0,err=null;
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(c==="{"){if(depth===0)head=i;depth++}
+    else if(c==="}"){
+      depth--;
+      if(depth<0){err="unbalanced }";depth=0}
+      else if(depth===0){
+        const h=s.slice(start,head),lead=h.length-h.trimStart().length,name=nsp(h);
+        syms.push({name,kind:"rule",start:start+lead,end:i+1,argc:0,sig:name});
+        for(const m of s.slice(start,i).matchAll(/([^{};]+)\{/g))if(!m[1].trim().startsWith("@"))sels(m[1],uses);
+        start=i+1;
+      }
+    }
+  }
+  if(depth!==0)err="unclosed {";
+  return{err,syms,uses,defs:[],calls:[]};
+}
+const VOID=/^(input|img|br|hr|meta|link|source|area|col|embed|wbr)$/;
+function elRange(src,id){
+  const m=new RegExp("<([a-zA-Z][\\w-]*)\\b[^>]*\\bid=[\"']"+reEsc(id)+"[\"'][^>]*>").exec(src);
+  if(!m)return null;
+  const tag=m[1].toLowerCase(),s=m.index,e=s+m[0].length;
+  if(VOID.test(tag))return[s,e];
+  const re=new RegExp("<(/?)"+tag+"\\b[^>]*>","gi");re.lastIndex=e;let d=1,x;
+  while(d>0&&(x=re.exec(src))){d+=x[1]?-1:(/\/>$/.test(x[0])?0:1);if(d===0)return[s,x.index+x[0].length]}
+  return null;
+}
+function parseHTML(src){
+  const d=new DOMParser().parseFromString(src,"text/html"),defs=[],uses=[],syms=[];
+  d.querySelectorAll("[id]").forEach(e=>{defs.push({k:"id",n:e.id});const r=elRange(src,e.id);if(r)syms.push({name:"#"+e.id,kind:"element",start:r[0],end:r[1],argc:0,sig:"#"+e.id+" <"+e.tagName.toLowerCase()+">"})});
+  d.querySelectorAll("[class]").forEach(e=>e.classList.forEach(c=>defs.push({k:"class",n:c})));
+  d.querySelectorAll("*").forEach(e=>[...e.attributes].filter(a=>/^on/.test(a.name)).forEach(a=>{for(const m of a.value.matchAll(/([A-Za-z_$][\w$]*)\s*\(/g))uses.push({k:"fn",n:m[1]})}));
+  d.querySelectorAll("script[src]").forEach(e=>uses.push({k:"file",n:e.getAttribute("src")}));
+  d.querySelectorAll("link[rel=stylesheet]").forEach(e=>uses.push({k:"file",n:e.getAttribute("href")}));
+  return{err:null,syms,uses,defs,calls:[]};
+}
+function indexAll(F){
+  const I={};
+  for(const p in F){const e=ext(p);I[p]=/^html?$/.test(e)?parseHTML(F[p]):e==="css"?parseCSS(F[p]):/^m?js$/.test(e)?parseJS(F[p]):{err:null,syms:[],uses:[],defs:[],calls:[]}}
+  return I;
+}
 
-async function pool(items,n,fn){const out=[];let i=0;
-  await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k],k)}catch(e){log("task error: "+e.message);out[k]=null}}}));return out}
+/* ---------- VERIFY ---------- */
+function check(F,I,arity){
+  const P=[],dId=new Set(),dCl=new Set(),fns=new Set(),argc={};
+  for(const p in I){
+    if(I[p].err)P.push(`${p}: syntax error: ${I[p].err}`);
+    I[p].defs.forEach(d=>(d.k==="id"?dId:dCl).add(d.n));
+    I[p].syms.forEach(s=>{if(s.kind==="function"){fns.add(s.name);argc[s.name]=s.argc}});
+  }
+  for(const p in I){
+    for(const u of I[p].uses){
+      if(u.k==="id"&&!dId.has(u.n))P.push(`${p}: uses #${u.n} but no HTML defines it`);
+      if(u.k==="class"&&!dCl.has(u.n)&&ext(p)!=="css")P.push(`${p}: uses .${u.n} but no HTML or JS defines it`);
+      if(u.k==="class"&&!dCl.has(u.n)&&ext(p)==="css")P.push(`${p}: styles .${u.n} but nothing defines that class`);
+      if(u.k==="fn"&&!fns.has(u.n)&&!(u.n in globalThis))P.push(`${p}: handler calls ${u.n}() but no script defines it`);
+      if(u.k==="file"&&!/^(https?:)?\/\//.test(u.n)&&!resolve(F,u.n))P.push(`${p}: references missing file ${u.n}`);
+    }
+    for(const c of I[p].calls)if(arity.has(c.name)&&c.argc!==argc[c.name])P.push(`${p}: calls ${c.name}() with ${c.argc} args but it now takes ${argc[c.name]}`);
+  }
+  return[...new Set(P)];
+}
 
-const GATES={};
-async function gate(m){const g=GATES[m]||(GATES[m]={next:0,gap:0}),now=Date.now(),at=Math.max(now,g.next);g.next=at+g.gap;
-  if(at>now){status(`Waiting out the rate limit (${Math.ceil((at-now)/1000)}s)…`);await sleep(at-now)}}
-async function fx(url,opt={},tries=5,model){
-  for(let a=0;a<tries;a++){
-    if(model)await gate(model);
-    let r;try{r=await fetch(url,{...opt,signal:ctl?.signal})}catch(e){if(e.name==="AbortError")throw e;throw new Error("Network or CORS error. With Gemini this usually means a wrong model name or endpoint.")}
-    if((r.status===429||r.status===503)&&a<tries-1){
-      const b=await r.clone().text();
-      if(/PerDay/i.test(b))throw new Error(`Daily quota used up for ${model}. Try another model or retry later.`);
-      const ra=+(b.match(/"retryDelay":\s*"(\d+)/)||[])[1],d=ra?Math.min(45,ra+1):2*2**a,g=GATES[model];
-      if(g)g.gap=Math.min(8000,Math.max(2500,g.gap*1.5));
-      log(`HTTP ${r.status}, waiting ${d}s`);status(`Rate limited, waiting ${d}s…`);await sleep(d*1000);continue}
-    const g=GATES[model];if(g)g.gap=g.gap<400?0:g.gap*0.6;
-    return r}}
+/* ---------- PATCH ---------- */
+const findSym=(I,f,n)=>(I[f]?.syms||[]).find(s=>nsp(s.name)===nsp(n));
+function applyOps(F,ops){
+  const W={...F},log=[],fail=[];let size=0;
+  for(const o of ops){
+    try{
+      const f=o.file&&(resolve(W,o.file)||o.file);
+      if(o.op==="create_file"){
+        if(W[f]!==undefined)throw Error("file already exists; use replace_symbol or search_replace");
+        W[f]=o.code??"";size+=(o.code||"").length;log.push(`create ${f} (${(o.code||"").length} chars)`);
+      }else if(o.op==="replace_symbol"){
+        if(W[f]===undefined)throw Error("no such file");
+        const s=findSym(indexAll({[f]:W[f]}),f,o.symbol||"");
+        if(!s)throw Error(`symbol "${o.symbol}" not found; available: ${indexAll({[f]:W[f]})[f].syms.map(x=>x.name).join(", ")||"none"}`);
+        W[f]=W[f].slice(0,s.start)+o.code+W[f].slice(s.end);size+=o.code.length;
+        log.push(`replace ${f}::${s.name} (${s.end-s.start} to ${o.code.length} chars)`);
+      }else if(o.op==="search_replace"){
+        if(W[f]===undefined)throw Error("no such file");
+        let n=W[f].split(o.find).length-1,re=null;
+        if(n===0&&o.find.trim()){re=new RegExp(o.find.trim().split(/\s+/).map(reEsc).join("\\s+"),"g");n=(W[f].match(re)||[]).length}
+        if(n!==1)throw Error(n?`"find" matches ${n} places; make it unique`:`"find" text not found`);
+        W[f]=re?W[f].replace(re,()=>o.replace):W[f].replace(o.find,()=>o.replace);
+        size+=o.replace.length;log.push(`edit ${f} (search/replace, ${o.replace.length} chars)`);
+      }else throw Error("unknown op "+o.op);
+    }catch(e){fail.push(`${o.op} ${o.file||""}${o.symbol?"::"+o.symbol:""} rejected: ${e.message}`)}
+  }
+  return{W,log,fail,size};
+}
 
-async function chat(system,user,temp=0.1,model=CFG.model){
-  if(!CFG.url||!CFG.key||!CFG.model)throw new Error("Add your endpoint, key and model in Settings.");
-  const r=await fx(CFG.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+CFG.key},
-    body:JSON.stringify({model,temperature:temp,messages:[{role:"system",content:system},{role:"user",content:user}]})},5,model);
-  const raw=await r.text();
-  if(!r.ok){const e=new Error(`HTTP ${r.status}: ${errMsg(raw)}`);e.http=r.status;throw e}
-  const t=(JSON.parse(raw).choices?.[0]?.message?.content||"").trim();
-  if(!t)throw new Error("Empty model response.");return t}
+/* ---------- LOCATE + PROMPT ---------- */
+const skel=I=>Object.keys(I).map(p=>`${p} (${FILES[p].length} chars)${I[p].err?" [SYNTAX ERROR: "+I[p].err+"]":""}\n`+I[p].syms.map(s=>"  "+s.sig).join("\n")).join("\n")||"(empty project)";
+function slice(F,I,k){
+  const[f0,n]=k.split("::"),f=resolve(F,f0);
+  if(!f)return`// ${k}: not found`;
+  if(!n)return`// FILE ${f}\n${F[f]}`;
+  const s=findSym(I,f,n);
+  return s?`// ${f}::${s.name}\n${F[f].slice(s.start,s.end)}`:`// ${k}: symbol not found`;
+}
+function pick(q,I){
+  const t=new Set(q.toLowerCase().match(/[a-z0-9]{3,}/g)||[]),sc=[];
+  for(const p in I)for(const s of I[p].syms){
+    const w=s.name.replace(/([a-z])([A-Z])/g,"$1 $2").toLowerCase().match(/[a-z0-9]{3,}/g)||[];
+    const n=w.filter(x=>t.has(x)).length;if(n)sc.push([n,p+"::"+s.name]);
+  }
+  return sc.sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1]);
+}
+const SYS=`You are Loom, a careful coding engine for HTML, CSS and JavaScript. You never see the whole project: you get a map (signatures only) and a few source slices. Reply with ONLY one JSON object, no markdown fences:
+{"say":"short plain reply to the user","need":["file::symbol" or "file"],"ops":[...]}
+Ops:
+{"op":"replace_symbol","file":"app.js","symbol":"addItem","code":"<full new source of that symbol>"} replaces a whole JS function/class/var, a CSS rule (symbol = its selector text), or an HTML element (symbol = "#id", code = whole element).
+{"op":"search_replace","file":"index.html","find":"<text that appears exactly once>","replace":"<new text>"}
+{"op":"create_file","file":"new.js","code":"<full content>"}
+Rules: make the smallest change that works. Never resend a whole existing file. Keep ids, classes and function names consistent across HTML, CSS and JS. If you change a function's parameters, update every caller. If you need source you were not given, return "need" with no ops. If the user only asks a question, answer in "say" with empty ops. When creating a new project, create index.html, style.css and app.js and link them.`;
+async function ask(content){
+  if(!CFG.key)throw Error("Add your endpoint, key and model in Settings.");
+  const r=await fetch(CFG.url,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+CFG.key},body:JSON.stringify({model:CFG.model,temperature:.1,messages:[{role:"system",content:SYS},{role:"user",content:content}]})});
+  if(!r.ok)throw Error("Model error "+r.status+": "+(await r.text()).slice(0,200));
+  const t=(await r.json()).choices?.[0]?.message?.content||"",a=t.indexOf("{"),b=t.lastIndexOf("}");
+  if(a<0)throw Error("The model returned no JSON.");
+  return JSON.parse(t.slice(a,b+1));
+}
 
-/* ---------- 1 PLAN ---------- */
-const PLAN_SYS=`You are the planning stage of a research engine. Do NOT answer the question. Read it, work out what must be known to answer it well, and return ONLY JSON:
-{"type":"comparison|claim_check|explainer|howto|decision|other","hypothetical":true|false,"depth":"quick|standard|deep","subjects":["..."],"dimensions":["what the final answer must weigh or check"],
-"tasks":[{"subject":"...","aspect":"...","queries":["2-3 distinct search queries"],"trees":["web","wiki","papers"],"wikis":["optional domains"]}]}
-Rules:
-- Work for ANY topic: medicine, tech, politics, fiction, news, rumours, money, history.
-- Give every subject the same aspects so nothing is researched more shallowly than its rival.
-- Comparison or "who wins" (even fictional or never-happened): per subject, research background and sourced facts/abilities/records; add a task for the comparison framework or relevant rules. Hypotheticals are answered from evidence, never refused.
-- Claim checks: tasks for supporting evidence, refuting evidence, and the claim's original source.
-- Medicine/science: include "papers". Politics/news: cover opposing viewpoints and primary documents.
-- "wikis": only when a specific community wiki is the canonical reference (e.g. vsbattles.fandom.com for fictional power scaling, a game's or series' wiki). Domain only.
-- Use "wiki" ONLY when a task's subject is a specific named entity (person, character, place, product, event). Never for frameworks, comparisons or abstract analysis; use "web" there.
-- Queries must be specific and worded like the answer would be (entity + the exact ability, claim, statistic or event). For a named community wiki, make one query end with "site:domain".
-- Today is ${TODAY}. For "current/latest" questions include the year.
-- 1-6 tasks. depth quick=1-2, standard=3-4, deep=5-6 (by how complex the question is).`;
+/* ---------- RUN ---------- */
+async function run(user,st){
+  const tr=[];let calls=0,sent=0,tries=0,rounds=0,prev="";
+  const I=indexAll(FILES),total=Object.values(FILES).reduce((a,b)=>a+b.length,0),keys=pick(user,I),extra=[];
+  tr.push(`indexed ${Object.keys(FILES).length} files, ${Object.values(I).reduce((a,b)=>a+b.syms.length,0)} symbols`);
+  for(;;){
+    const sl=[...new Set([...keys,...extra])].map(k=>slice(FILES,I,k)).join("\n\n");
+    const body=`PROJECT MAP (signatures only):\n${skel(I)}\n\nSOURCE SLICES:\n${sl||"(none)"}\n\nRECENT CHANGES:\n${LEDGER.slice(-10).join("\n")||"(none)"}\n\n${prev}REQUEST: ${user}`;
+    sent+=body.length;calls++;st("Thinking…");
+    const r=await ask(body);
+    if(r.need?.length&&!r.ops?.length&&rounds<2){rounds++;extra.push(...r.need);tr.push("fetched more source: "+r.need.join(", "));continue}
+    if(!r.ops?.length)return{say:r.say||"Done.",tr,m:{calls,sent,total}};
+    st("Applying patch…");
+    const a=applyOps(FILES,r.ops);let probs=[...a.fail];
+    if(!probs.length){
+      st("Verifying…");
+      const J=indexAll(a.W),ch=new Set();
+      for(const p in J)J[p].syms.forEach(s=>{const o=I[p]?.syms.find(x=>x.name===s.name);if(o&&o.kind==="function"&&o.argc!==s.argc)ch.add(s.name)});
+      const b4=check(FILES,I,new Set());
+      probs=check(a.W,J,ch).filter(x=>!b4.includes(x));
+    }
+    if(!probs.length){
+      const snap={};for(const p in a.W)if(a.W[p]!==FILES[p])snap[p]=FILES[p]??null;
+      HIST.push(snap);FILES=a.W;LEDGER.push((r.say||"change").slice(0,160));
+      return{say:r.say||"Done.",tr:[...tr,...a.log,"verified: no new problems"],m:{calls,sent,total,size:a.size}};
+    }
+    if(tries<2){tries++;prev=`YOUR PREVIOUS OPS FAILED OR BROKE THINGS. Problems:\n${probs.join("\n")}\nPrevious ops: ${JSON.stringify(r.ops)}\nFix them.\n\n`;tr.push(`retry ${tries}: ${probs.join(" | ")}`);continue}
+    return{say:"I couldn’t land this change safely, so nothing was changed. Last problems:\n"+probs.join("\n"),tr:[...tr,...probs],m:{calls,sent,total},err:1};
+  }
+}
 
-function fallbackPlan(q){
-  const subs=q.replace(/\b(?:who(?:'s| is| would)? (?:win|wins|stronger|better))\b/ig,"").split(/\b(?:vs\.?|versus|compared to|against)\b/i).map(s=>s.replace(/[?.!]/g,"").replace(/^the /i,"").trim()).filter(Boolean);
-  const subjects=subs.length>1?subs.slice(0,4):[q];const tasks=[];
-  for(const s of subjects)for(const a of ["background and facts","evidence, criticism and limits"])tasks.push({subject:s,aspect:a,queries:[`${s} ${a}`,s],trees:["web","wiki","papers"],wikis:[]});
-  return{type:subjects.length>1?"comparison":"other",hypothetical:false,depth:"standard",subjects,dimensions:[],tasks}}
-
-async function makePlan(q){
+/* ---------- UI ---------- */
+const fmt=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>");
+function msg(cls,html){const d=document.createElement("div");d.className="m "+cls;d.innerHTML=html;$("log").appendChild(d);d.scrollIntoView({block:"end"});return d}
+function status(){const n=Object.keys(FILES).length;$("pj").textContent=n?`${n} file${n>1?"s":""} · ${Object.values(FILES).reduce((a,b)=>a+b.length,0)} chars`:"Empty project";$("un").disabled=!HIST.length}
+function load(F,label){FILES=F;HIST=[];LEDGER=[];status();msg("s",`Loaded ${label}: ${Object.keys(F).join(", ")||"no supported files"}.`)}
+async function send(){
+  const q=$("q").value.trim();if(!q||busy)return;
+  if(!CFG.key){$("cfg").showModal();return}
+  busy=true;$("go").disabled=true;$("q").value="";msg("u",esc(q));
+  const s=msg("s","Working…"),st=t=>s.textContent=t;
   try{
-    const t=await chat(PLAN_SYS,"Question:\n"+q,0.2);const p=JSON.parse(t.match(/\{[\s\S]*\}/)[0]);
-    const tasks=(p.tasks||[]).filter(x=>x&&x.subject&&Array.isArray(x.queries)&&x.queries.length).slice(0,6).map(x=>({
-      subject:String(x.subject),aspect:String(x.aspect||"overview"),queries:x.queries.slice(0,3).map(String),
-      trees:(x.trees||["web","wiki"]).filter(z=>["web","wiki","papers"].includes(z)),
-      wikis:(x.wikis||[]).map(w=>String(w).replace(/^https?:\/\//,"").replace(/\/.*$/,"")).filter(w=>/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(w)).slice(0,2)}));
-    if(!tasks.length)throw new Error("no tasks");
-    return{type:p.type||"other",hypothetical:!!p.hypothetical,depth:p.depth||"standard",subjects:p.subjects||[...new Set(tasks.map(t=>t.subject))],dimensions:p.dimensions||[],tasks}
-  }catch(e){if(e.http||/Network|Daily|Add your/.test(e.message))throw e;log("Planner fallback: "+e.message);return fallbackPlan(q)}}
-
-/* ---------- 2 GATHER: source trees ---------- */
-async function gWeb(queries,focus){
-  if(WEB.dead){WEB.fail++;return[]}
-  const m=CFG.model.replace(/^models\//,"");
-  const r=await fx(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(CFG.key)}`,
-   {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
-    contents:[{role:"user",parts:[{text:`Research with live web search. Focus: ${focus}\nSearch angles: ${queries.join(" | ")}\nReport concrete findings: figures, dates, who said what, official statements, and where sources disagree. Prefer primary and official sources. No filler.`}]}],
-    tools:[{google_search:{}}],generationConfig:{temperature:0.1}})},5,m);
-  const raw=await r.text();if(!r.ok){const msg=`HTTP ${r.status}: ${errMsg(raw)}`;log("web tree "+msg);WEB.fail++;WEB.reason=msg;if([400,401,403,404].includes(r.status))WEB.dead=msg;return[]}
-  WEB.ok++;
-  const c=JSON.parse(raw).candidates?.[0]||{},meta=c.groundingMetadata||{},chunks=meta.groundingChunks||[];
-  const digest=(c.content?.parts||[]).map(p=>p.text||"").join(" ").trim();
-  const seg=new Map();
-  for(const s of meta.groundingSupports||[])for(const i of s.groundingChunkIndices||[]){const a=seg.get(i)||[];if(s.segment?.text&&!a.includes(s.segment.text))a.push(s.segment.text);seg.set(i,a)}
-  const hits=[];chunks.forEach((ch,i)=>{const w=ch.web;if(!w?.uri)return;
-    const host=/^[\w.-]+\.[a-z]{2,}$/i.test(w.title||"")?w.title.toLowerCase().replace(/^www\./,""):"";
-    hits.push({tree:"web",title:w.title||w.uri,url:w.uri,host,text:(seg.get(i)||[]).join(" ")||digest.slice(0,350)})});
-  return hits}
-
-async function gWiki(host,q){
-  const api=`https://${host}${/wikipedia\.org$/.test(host)?"/w/api.php":"/api.php"}`;
-  const r=await fx(`${api}?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=2&format=json&origin=*`);
-  if(!r.ok)return[];const titles=((await r.json()).query?.search||[]).map(s=>s.title);
-  const pages=await Promise.all(titles.map(async t=>{try{
-    const x=await fx(`${api}?action=query&prop=extracts&explaintext=1&exchars=6000&redirects=1&titles=${encodeURIComponent(t)}&format=json&origin=*`);
-    const pg=Object.values((await x.json()).query?.pages||{})[0];
-    return{tree:"wiki",title:`${t} (${host.replace(/^en\./,"")})`,url:`https://${host}/wiki/${encodeURIComponent(t.replace(/ /g,"_"))}`,host,text:(pg?.extract||"").replace(/\s+/g," ").trim()}
-  }catch(_){return null}}));
-  return pages.filter(p=>p&&p.text)}
-
-async function gPapers(q){
-  const r=await fx(`https://api.openalex.org/works?search=${encodeURIComponent(q)}&per-page=4`);
-  if(!r.ok)return[];
-  return((await r.json()).results||[]).map(w=>{
-    const ix=w.abstract_inverted_index||{},words=[];for(const k in ix)for(const p of ix[k])words[p]=k;
-    const ab=words.filter(Boolean).join(" ").slice(0,1100);
-    return{tree:"papers",title:`${w.title||"Untitled"} (${w.publication_year||"n.d."})`,url:w.doi||w.primary_location?.landing_page_url||w.id,host:"openalex",
-      text:`${ab||"No abstract."} Cited by ${w.cited_by_count??0}.`}}).filter(h=>h.url)}
-
-async function collect(t){
-  const jobs=[];
-  if(t.trees.includes("web")&&isGem())jobs.push(gWeb(t.queries,`${t.subject}: ${t.aspect}`).catch(e=>{if(e.name!=="AbortError"){WEB.fail++;WEB.reason=e.message}return[]}));
-  if(t.trees.includes("wiki")){for(const h of[...t.wikis,"en.wikipedia.org"])jobs.push(gWiki(h,t.subject));}
-  if(t.trees.includes("papers"))jobs.push(gPapers(t.queries[0]));
-  const res=await Promise.allSettled(jobs),hits=[];
-  res.forEach(r=>{if(r.status==="fulfilled")hits.push(...r.value);else if(r.reason?.name!=="AbortError")log(`tree error (${t.subject}): ${r.reason?.message}`)});
-  const key=toks(`${t.subject} ${t.queries[0]}`);"comparison framework analysis overview background facts evidence criticism limitations explained general".split(" ").forEach(g=>key.delete(g));
-  return hits.filter(h=>!(h.tree==="wiki"||h.tree==="papers")||[...toks(h.title)].some(w=>key.has(w))).map(h=>({...h,subject:t.subject,aspect:t.aspect}))}
-
-function row(t,state,n){
-  let li=$("t-"+t.id);
-  if(!li){li=document.createElement("li");li.id="t-"+t.id;$("trail").appendChild(li)}
-  li.className=state;li.innerHTML=`<i></i><span><b>${esc(t.subject)}</b> ${esc(t.aspect)}${t.round>1?" (deeper pass)":""}</span><span class="n">${state==="run"?"searching":n+" found"}</span>`}
-
-async function runTasks(tasks){
-  const all=[];
-  await pool(tasks,4,async t=>{row(t,"run");const h=await collect(t);t.found=h.length;t.chars=h.reduce((a,x)=>a+x.text.length,0);
-    row(t,t.found>=2&&t.chars>600?"done":"thin",t.found);all.push(...h)});
-  return all}
-
-/* ---------- 3 DEEPEN: computational gap detection ---------- */
-function gaps(tasks,hits,plan){
-  const bySub={};for(const h of hits)bySub[h.subject]=(bySub[h.subject]||0)+h.text.length;
-  const max=Math.max(1,...Object.values(bySub)),weak=new Set();
-  for(const s of new Set(tasks.map(t=>t.subject)))if((bySub[s]||0)<0.4*max){weak.add(s);log(`Imbalance: "${s}" has ${bySub[s]||0} chars vs ${max} for the best-covered subject`)}
-  const out=[];
-  for(const t of tasks)if(t.found<2||t.chars<600||weak.has(t.subject)){
-    out.push({subject:t.subject,aspect:t.aspect,round:2,
-      queries:[...new Set([`${t.subject} ${t.aspect}`,`${t.subject} explained overview`,`${t.subject} ${t.aspect} criticism limitations`])],
-      trees:["web","wiki","papers"],wikis:t.wikis})}
-  return out.slice(0,3)}
-
-   /* ---------- 4 VET ---------- */
-const toks=s=>new Set(norm(s).split(" ").filter(w=>w.length>3&&!STOP.has(w)));
-const jac=(a,b)=>{if(!a.size||!b.size)return 0;let i=0;for(const x of a)if(b.has(x))i++;return i/(a.size+b.size-i)};
-const hostOf=h=>{if(h.host)return h.host;try{return new URL(h.url).hostname.replace(/^www\./,"")}catch(_){return""}};
-const tierOf=h=>{const o=h.host;
-  if(h.tree==="papers"||/\.(gov|edu)(\.|$)|who\.int|nih\.gov|nature\.com|science\.org|arxiv|europa\.eu|un\.org|cdc\.gov/.test(o))return"primary";
-  if(h.tree==="wiki")return"reference";
-  if(/reddit|quora|x\.com|twitter|threads|forum|stackexchange|ycombinator/.test(o))return"community";return"web"};
-
-function vet(hits){
-  const seen=new Set(),l1=[];let dupes=0;
-  for(const h of hits){if(!h.url)continue;const u=h.url.split("#")[0].replace(/\/+$/,"");if(seen.has(u)){dupes++;continue}seen.add(u);l1.push({...h,url:u,host:hostOf(h)})}
-  const cl=[];let echo=0;
-  for(const h of l1){const tk=toks(h.text.slice(0,900));const m=cl.find(c=>jac(tk,c.tk)>=0.6);
-    if(m){echo++;m.n++}else cl.push({lead:h,tk,n:1})}
-  const order={primary:0,reference:1,web:2,community:3};
-  const srcs=cl.map(c=>({...c.lead,tier:tierOf(c.lead),echoes:c.n-1}))
-    .sort((a,b)=>a.subject.localeCompare(b.subject)||order[a.tier]-order[b.tier]).map((s,i)=>({...s,id:"S"+(i+1)}));
-  return{srcs,dupes,echo}}
-
-function conflicts(srcs){
-  const sents=[];
-  for(const s of srcs)for(const x of s.text.split(/(?<=[.!?])\s+/))if(/\d/.test(x)&&x.length>30&&x.length<400)sents.push({id:s.id,x,tk:toks(x),nums:new Set(x.match(/\d[\d,.]*/g).map(n=>n.replace(/[,.]$/,"")))});
-  const out=[];
-  for(let i=0;i<sents.length&&out.length<8;i++)for(let j=i+1;j<sents.length&&out.length<8;j++){
-    const a=sents[i],b=sents[j];if(a.id===b.id)continue;
-    if(jac(a.tk,b.tk)>=0.35&&![...a.nums].some(n=>b.nums.has(n)))out.push(`${a.id}: "${a.x.slice(0,200)}" vs ${b.id}: "${b.x.slice(0,200)}"`)}
-  return out}
-
-/* ---------- 5 WRITE ---------- */
-const WRITE_SYS=`You are Compass. A research engine has already searched, deduplicated and vetted sources. Write the answer using ONLY the sources below. Today is ${TODAY}.
-Rules:
-1. Start with the direct answer or bottom line in one or two sentences (yes/no questions get "yes", "no" or "not settled" first), then support it.
-2. Cite every sourced claim inline, like [S2] or [S2, S5]. Never invent an ID. Mark claims you derive by combining facts [INFERENCE].
-3. Never refuse because something hasn't happened or no source states an outcome. For hypotheticals, comparisons and fiction: compare the sourced facts dimension by dimension (a table helps), then give a verdict marked as inference, with confidence and what would change it.
-4. Say where sources agree, conflict (only real conflicts from the candidates), or rest on a single source. Weigh primary and reference above community and general web.
-5. If the sources are thin on part of the question, say so in one short sentence and give the best-supported partial answer. Never say "evidence packet" or "provided text"; say "the sources I found".
-6. Length follows the question: thorough for comparisons and multi-part questions, short for simple ones. No filler, flattery or apologies.
-7. Use short headings and end with a section titled Verdict.
-Use markdown.`;
-
-function packet(q,plan,v,conf){
-  const cap=Math.max(500,Math.min(2400,Math.floor(60000/Math.max(1,v.srcs.length))));
-  let p=`QUESTION: ${q}\nTYPE: ${plan.type}${plan.hypothetical?" (hypothetical)":""}\nSUBJECTS: ${plan.subjects.join("; ")}\nMUST WEIGH: ${plan.dimensions.join("; ")||"n/a"}\nSOURCES: ${v.srcs.length} independent (${v.dupes} duplicates and ${v.echo} echoes removed)\n\nEVIDENCE\n`;
-  for(const s of v.srcs)p+=`\n[${s.id}] ${s.tier} | ${s.host} | subject: ${s.subject} / ${s.aspect}\n${s.title}\n${s.text.slice(0,cap)}\n`;
-  return p+`\nCONFLICT CANDIDATES (machine-flagged, verify)\n${conf.join("\n")||"none"}`}
-
-function audit(text,v,plan,conf){
-  const ids=new Set(v.srcs.map(s=>s.id)),issues=[];let ok=0;
-  for(const m of text.matchAll(/\[([^\]]+)\]/g)){const i=m[1].trim();if(/^inference$/i.test(i))continue;
-    for(const p of i.split(/[,\s]+/).filter(Boolean)){if(/^S\d+$/.test(p)){ids.has(p)?ok++:issues.push(`Remove or fix invalid citation [${p}].`)}}}
-  if(v.srcs.length&&!ok)issues.push("Cite sources inline using [S#].");
-  if(!/verdict/i.test(text))issues.push("End with a Verdict section.");
-  if((plan.type==="comparison"||plan.hypothetical)&&/(cannot|can't|unable to|not possible to)\s+(give|provide|determine|declare)[^.]{0,30}verdict/i.test(text))issues.push("Do not refuse a verdict. Compare the sourced evidence and give an inference-tagged verdict with confidence.");
-  if(/sorry|my apologies/i.test(text))issues.push("Remove apologies.");
-  return{ok:!issues.length,cites:ok,issues}}
-
-/* ---------- render ---------- */
-function md(src,srcs){
-  const map=new Map(srcs.map(s=>[s.id,s]));
-  const inl=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/(^|[\s(])\*([^*\s][^*]*?)\*/g,"$1<i>$2</i>").replace(/`(.+?)`/g,"<code>$1</code>")
-    .replace(/\[INFERENCE\]/gi,'<span class="inf">inference</span>')
-    .replace(/\[(S\d+(?:[,\s]+S\d+)*)\]/g,(m,ids)=>ids.split(/[,\s]+/).filter(Boolean).map(id=>map.has(id)?`<a class="cite" href="${esc(map.get(id).url)}" target="_blank" rel="noopener" title="${esc(map.get(id).title)}">${id.slice(1)}</a>`:"").join(""));
-  const L=src.split("\n"),o=[];let i=0;
-  while(i<L.length){const l=L[i];
-    if(!l.trim()){i++;continue}
-    let m=l.match(/^(#{1,4})\s+(.*)/);if(m){o.push(`<h${Math.max(2,m[1].length)}>${inl(m[2])}</h${Math.max(2,m[1].length)}>`);i++;continue}
-    if(/^\s*\|/.test(l)&&/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(L[i+1]||"")){
-      const cells=r=>r.trim().replace(/^\||\|$/g,"").split("|").map(c=>inl(c.trim()));
-      const h=cells(l);i+=2;const rows=[];while(i<L.length&&/^\s*\|/.test(L[i]))rows.push(cells(L[i++]));
-      o.push(`<div class="tw"><table><tr>${h.map(c=>`<th>${c}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`);continue}
-    if(/^\s*([-*]|\d+\.)\s+/.test(l)){const ord=/^\s*\d+\./.test(l),it=[];
-      while(i<L.length&&/^\s*([-*]|\d+\.)\s+/.test(L[i]))it.push(`<li>${inl(L[i++].replace(/^\s*([-*]|\d+\.)\s+/,""))}</li>`);
-      o.push(`<${ord?"ol":"ul"}>${it.join("")}</${ord?"ol":"ul"}>`);continue}
-    const p=[];while(i<L.length&&L[i].trim()&&!/^(#{1,4}\s|\s*\||\s*([-*]|\d+\.)\s)/.test(L[i]))p.push(L[i++]);
-    o.push(`<p>${inl(p.join(" "))}</p>`)}
-  return o.join("")}
-
-/* ---------- main ---------- */
-async function run(){
-  const q=$("q").value.trim();if(!q||running)return;
-  running=true;ctl=new AbortController();TRACE=[];WEB.ok=WEB.fail=0;WEB.reason=WEB.dead="";const t0=Date.now();
-  $("go").disabled=true;$("stop").hidden=false;$("trail").innerHTML="";$("out").innerHTML="";$("sd").hidden=$("ad").hidden=true;
-  try{
-    status("Planning what to look for…");
-    const plan=await makePlan(q);
-    plan.tasks.forEach((t,i)=>{t.id="a"+i;t.round=1;row(t,"run")});
-    $("trail").innerHTML="";
-    if(!isGem())log("No Gemini key: live web tree is off. Using wikis and papers only.");
-    status(`Searching ${plan.tasks.length} angles in parallel…`);
-    let hits=await runTasks(plan.tasks);
-    if(isGem()&&!WEB.ok)throw new Error(`Live web search failed: ${WEB.reason||"no results"}. Open Settings, tap Load models, pick one from the list, then tap Test.`);
-    if(plan.depth!=="quick"){
-      const g=gaps(plan.tasks,hits,plan);
-      if(g.length){g.forEach((t,i)=>t.id="b"+i);status(`Deepening ${g.length} thin spot${g.length>1?"s":""}…`);hits=hits.concat(await runTasks(g))}}
-    status("Checking independence and conflicts…");
-    const v=vet(hits),conf=conflicts(v.srcs);
-    if(!v.srcs.length)throw new Error("No sources came back. Check your key in Settings, or your connection.");
-    const prim=v.srcs.filter(x=>x.tier==="primary").length,nonWiki=v.srcs.filter(x=>x.tree!=="wiki").length;
-    const note=`${v.srcs.length} sources, ${prim} primary, live web ${isGem()?WEB.ok+" ok / "+WEB.fail+" failed":"off"}`;
-    const warn=(isGem()&&WEB.fail>=WEB.ok)||!nonWiki?`<p class="inf">Coverage is limited (${esc(note)}). Treat this as a partial answer.</p>`:"";
-    status(`Writing from ${v.srcs.length} sources…`);
-    const pk=packet(q,plan,v,conf);let reply=await chat(WRITE_SYS,pk,0.2),a=audit(reply,v,plan,conf);const hist=[a];
-    for(let p=2;p<=3&&!a.ok;p++){status("Fixing citations and verdict…");
-      reply=await chat("You audit Compass answers. Fix ONLY the listed issues using the evidence. Never invent [S#] IDs. Return only the corrected answer in full.",`ISSUES:\n${a.issues.join("\n")}\n\n${pk}\n\nDRAFT:\n${reply}`,0.1);
-      a=audit(reply,v,plan,conf);hist.push(a)}
-    $("out").innerHTML=warn+md(reply,v.srcs);
-    $("ss").textContent=`Sources (${v.srcs.length})`;
-    $("sl").innerHTML=v.srcs.map(s=>`<div class="src"><span>${s.id.slice(1)}</span><div><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a><br><small style="color:var(--mut)">${esc(s.tier)} · ${esc(s.host)}</small></div></div>`).join("");
-    $("sd").hidden=$("ad").hidden=false;
-    log("PLAN "+JSON.stringify({type:plan.type,depth:plan.depth,subjects:plan.subjects,dimensions:plan.dimensions}));
-    log(`VET ${v.srcs.length} independent, ${v.dupes} duplicates, ${v.echo} echoes, ${conf.length} conflict candidates`);
-    log("AUDIT "+JSON.stringify(hist.map(h=>({passed:h.ok,citations:h.cites,issues:h.issues}))));
-    status((a.ok?"Done":"Done, with audit notes")+` in ${Math.round((Date.now()-t0)/1000)}s. `+note);
-  }catch(e){
-    if(e.name==="AbortError")status("Stopped.");
-    else{$("out").innerHTML=`<p>${esc(e.message)}</p>`;log("FATAL "+e.message);$("ad").hidden=false;status("Failed.")}
-  }finally{running=false;ctl=null;$("go").disabled=false;$("stop").hidden=true}}
-
-$("go").onclick=run;$("stop").onclick=()=>ctl?.abort();
-$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();run()}});
-
-/* settings */
-$("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;
-$("gear").onclick=()=>$("cfg").showModal();
-const save=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim().replace(/^models\//,"");
-  ["url","key","model"].forEach(f=>store.set("compass4_"+f,CFG[f]))};
-$("cv").onclick=()=>{save();$("cfg").close()};
-$("cl").onclick=async()=>{save();const o=$("cs");o.textContent="Loading models…";
-  try{const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(CFG.key)}`),d=await r.json();
-    if(!r.ok)throw new Error(errMsg(JSON.stringify(d)));
-    const n=(d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,"")).filter(x=>/gemini/i.test(x));
-    $("ml").innerHTML=n.map(x=>`<option value="${esc(x)}">`).join("");o.textContent=`${n.length} models your key can use. Clear the Model box and tap it to pick one.`}
-  catch(e){o.textContent="Could not load models: "+e.message}};
-$("ct").onclick=async()=>{save();const o=$("cs");ctl=new AbortController();WEB.dead=WEB.reason="";
-  try{o.textContent="Testing chat…";await chat("Reply with: ok","ping",0);
-    if(!isGem()){o.textContent="Chat OK. Live web needs a Gemini endpoint and key.";return}
-    o.textContent="Chat OK. Testing web search…";const h=await gWeb(["Wikipedia"],"what Wikipedia is");
-    o.textContent=h.length?"Chat OK. Web search OK.":"Chat OK. Web search failed: "+(WEB.reason||"no results")}
-  catch(e){o.textContent=e.message.slice(0,200)}finally{ctl=null}};
+    const r=await run(q,st),m=r.m;
+    const stats=`model calls: ${m.calls} · avg context per call: ${Math.round(m.sent/m.calls)} chars of ${m.total} in project`+(m.size!=null?` · patch size: ${m.size} chars`:"");
+    s.className="m"+(r.err?" e":"");
+    s.innerHTML=fmt(r.say)+`<details><summary>What Loom did</summary><pre>${esc(r.tr.join("\n")+"\n"+stats)}</pre></details>`;
+  }catch(e){s.className="m e";s.textContent=e.message}
+  busy=false;$("go").disabled=false;status();$("q").focus();
+}
+function undo(){
+  const h=HIST.pop();if(!h)return;
+  for(const p in h){if(h[p]===null)delete FILES[p];else FILES[p]=h[p]}
+  LEDGER.push("user undid the last change");status();msg("s","Undid the last change.");
+}
+const DEMO={
+"index.html":`<!DOCTYPE html>\n<html><head><title>Shop</title><link rel="stylesheet" href="style.css"></head>\n<body>\n<h1 class="card-title">Shop</h1>\n<button id="add-btn" onclick="addItem()">Add item</button>\n<span id="cart-count">0</span>\n<script src="app.js"><\/script>\n</body></html>`,
+"style.css":`.card-title{color:#222;font-size:24px}\n#cart-count{font-weight:700}\nbutton{padding:6px 12px}\n.active{color:teal}`,
+"app.js":`let count=0;\nfunction render(){\n  document.getElementById("cart-count").textContent=count;\n  document.querySelector(".card-title").classList.toggle("active",count>0);\n}\nfunction addItem(){\n  count++;\n  render();\n}`};
+$("go").onclick=send;
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+$("q").addEventListener("input",e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,140)+"px"});
+$("un").onclick=undo;
+$("demo").onclick=()=>load({...DEMO},"the demo project");
+$("ld").onclick=()=>$("fi").click();
+$("fi").onchange=async e=>{
+  const F={};
+  for(const f of e.target.files){
+    const p=f.webkitRelativePath.split("/").slice(1).join("/")||f.name;
+    if(/node_modules|(^|\/)\.git\//.test(p))continue;
+    if(/\.(html?|css|m?js)$/i.test(p)&&f.size<300000)F[p]=await f.text();
+  }
+  load(F,"your folder");e.target.value="";
+};
+$("gear").onclick=()=>{$("cu").value=CFG.url;$("ck").value=CFG.key;$("cm").value=CFG.model;$("cfg").showModal()};
+$("cc").onclick=()=>$("cfg").close();
+$("cv").onclick=()=>{CFG.url=$("cu").value.trim();CFG.key=$("ck").value.trim();CFG.model=$("cm").value.trim();["url","key","model"].forEach(f=>store.set("loom1_"+f,CFG[f]));$("cfg").close()};
+status();
+msg("s","Load a folder or the demo project, or just describe something to build. Try the demo with: rename the card-title class to product-title.");
 </script>
 </body>
-   </html>
+</html>
