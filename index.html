@@ -11,9 +11,9 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:720px;height:100%;margin:0 auto;padding:16px 18px;display:flex;flex-direction:column}
-header{display:flex;gap:14px;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding-bottom:10px;border-bottom:1px solid var(--line)}
 h1{font:600 20px/1 system-ui;margin:0;letter-spacing:-.01em}
-#pj{color:var(--mut);font-size:13px;flex:1}
+#pj{color:var(--mut);font-size:13px;flex:1;white-space:nowrap}.tools{display:flex;flex-wrap:wrap;gap:4px 16px;width:100%}
 button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px}
 button.go{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:600}
 @media(prefers-color-scheme:dark){button.go{color:#04201d}}
@@ -36,11 +36,19 @@ dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);bord
 dialog::backdrop{background:#0008}
 dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 .row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+button.ghost{white-space:nowrap}
+.act{margin-top:8px}.act button{margin-right:16px;color:var(--ac)}
+.live{list-style:none;margin:0;padding:0}.live li{padding:1px 0}
+.live li:last-child{color:var(--ink)}.live li:last-child::after{content:" …";animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.live li:last-child::after{animation:none}}
+#pv{width:min(980px,96vw);height:88vh}#pv iframe{width:100%;height:calc(100% - 46px);border:1px solid var(--line);border-radius:8px;background:#fff}
+.f{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);word-break:break-all}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Loom</h1><span id="pj"></span><button class="ghost" id="ld">Load folder</button><button class="ghost" id="demo">Demo project</button><button class="ghost" id="un">Undo</button><button class="ghost" id="gear">Settings</button></header>
+<header><h1>Loom</h1><span id="pj"></span><div class="tools"><button class="ghost" id="pvb">Preview</button><button class="ghost" id="flb">Files</button><button class="ghost" id="ld">Load folder</button><button class="ghost" id="demo">Demo project</button><button class="ghost" id="un">Undo</button><button class="ghost" id="gear">Settings</button></div></header>
 <div id="log"></div>
 <div class="bar"><textarea id="q" rows="1" placeholder="Describe what to build, change or fix"></textarea><button class="go" id="go">Send</button></div>
 </main>
@@ -51,6 +59,8 @@ dialog label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
 <label for="cm">Model</label><input id="cm">
 <div class="row"><button id="cc">Cancel</button><button class="go" id="cv">Save</button></div>
 </dialog>
+<dialog id="pv"><div class="row" style="margin:0 0 8px"><button id="pvx">Close</button></div><iframe id="fr" sandbox="allow-scripts allow-modals" title="Preview"></iframe></dialog>
+<dialog id="fl"><strong>Project files</strong><div id="fls"></div><div class="row"><button id="dlb">Download as one page</button><button id="flx">Close</button></div></dialog>
 <input type="file" id="fi" webkitdirectory multiple hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/acorn@8.11.3/dist/acorn.js"></script>
@@ -89,6 +99,13 @@ function parseJS(src){
     else if(d.type==="VariableDeclaration")d.declarations.forEach(x=>{if(x.id.type==="Identifier"){const f=x.init&&/Function/.test(x.init.type)?x.init:null;add(x.id.name,f?"function":"var",d,f?f.params:[])}});
   }
   walk(ast,n=>{
+    const dyn=t=>{for(const m of t.matchAll(/\bclass(?:Name)?\s*=\s*["']([^"'$]*)/g))m[1].split(/\s+/).forEach(c=>c&&defs.push({k:"class",n:c}));for(const m of t.matchAll(/\bid\s*=\s*["']([^"'$]*)/g))if(m[1])defs.push({k:"id",n:m[1]})};
+    if(n.type==="Literal"&&typeof n.value==="string")dyn(n.value);
+    if(n.type==="TemplateElement")dyn(n.value.raw);
+    if(n.type==="AssignmentExpression"&&n.left.type==="MemberExpression"&&n.right.type==="Literal"&&typeof n.right.value==="string"){
+      if(n.left.property.name==="className")n.right.value.split(/\s+/).forEach(c=>c&&defs.push({k:"class",n:c}));
+      if(n.left.property.name==="id")defs.push({k:"id",n:n.right.value});
+    }
     if(n.type!=="CallExpression")return;
     const c=n.callee,m=c.type==="MemberExpression",nm=c.type==="Identifier"?c.name:m&&c.property.name;
     if(c.type==="Identifier")calls.push({name:nm,argc:n.arguments.length});
@@ -162,7 +179,6 @@ function check(F,I,arity){
     for(const u of I[p].uses){
       if(u.k==="id"&&!dId.has(u.n))P.push(`${p}: uses #${u.n} but no HTML defines it`);
       if(u.k==="class"&&!dCl.has(u.n)&&ext(p)!=="css")P.push(`${p}: uses .${u.n} but no HTML or JS defines it`);
-      if(u.k==="class"&&!dCl.has(u.n)&&ext(p)==="css")P.push(`${p}: styles .${u.n} but nothing defines that class`);
       if(u.k==="fn"&&!fns.has(u.n)&&!(u.n in globalThis))P.push(`${p}: handler calls ${u.n}() but no script defines it`);
       if(u.k==="file"&&!/^(https?:)?\/\//.test(u.n)&&!resolve(F,u.n))P.push(`${p}: references missing file ${u.n}`);
     }
@@ -238,17 +254,18 @@ async function run(user,st){
   const tr=[];let calls=0,sent=0,tries=0,rounds=0,prev="";
   const I=indexAll(FILES),total=Object.values(FILES).reduce((a,b)=>a+b.length,0),keys=pick(user,I),extra=[];
   tr.push(`indexed ${Object.keys(FILES).length} files, ${Object.values(I).reduce((a,b)=>a+b.syms.length,0)} symbols`);
+  st(`${tr[0]}; ${keys.length} relevant symbol(s) located`);
   for(;;){
     const sl=[...new Set([...keys,...extra])].map(k=>slice(FILES,I,k)).join("\n\n");
     const body=`PROJECT MAP (signatures only):\n${skel(I)}\n\nSOURCE SLICES:\n${sl||"(none)"}\n\nRECENT CHANGES:\n${LEDGER.slice(-10).join("\n")||"(none)"}\n\n${prev}REQUEST: ${user}`;
-    sent+=body.length;calls++;st("Thinking…");
-    const r=await ask(body);
+    sent+=body.length;calls++;st(`Asking the model (call ${calls}), sending ${body.length} chars`);
+    const r=await ask(body);st(`Model replied with ${r.ops?.length||0} edit(s)${r.need?", asking for more source":""}`);
     if(r.need?.length&&!r.ops?.length&&rounds<2){rounds++;extra.push(...r.need);tr.push("fetched more source: "+r.need.join(", "));continue}
     if(!r.ops?.length)return{say:r.say||"Done.",tr,m:{calls,sent,total}};
-    st("Applying patch…");
+    st(`Applying ${r.ops.length} edit(s) to a working copy`);
     const a=applyOps(FILES,r.ops);let probs=[...a.fail];
     if(!probs.length){
-      st("Verifying…");
+      st("Checking syntax, ids, classes, handlers and callers");
       const J=indexAll(a.W),ch=new Set();
       for(const p in J)J[p].syms.forEach(s=>{const o=I[p]?.syms.find(x=>x.name===s.name);if(o&&o.kind==="function"&&o.argc!==s.argc)ch.add(s.name)});
       const b4=check(FILES,I,new Set());
@@ -256,10 +273,10 @@ async function run(user,st){
     }
     if(!probs.length){
       const snap={};for(const p in a.W)if(a.W[p]!==FILES[p])snap[p]=FILES[p]??null;
-      HIST.push(snap);FILES=a.W;LEDGER.push((r.say||"change").slice(0,160));
+      HIST.push(snap);FILES=a.W;st("Verified, saved to the project");LEDGER.push((r.say||"change").slice(0,160));
       return{say:r.say||"Done.",tr:[...tr,...a.log,"verified: no new problems"],m:{calls,sent,total,size:a.size}};
     }
-    if(tries<2){tries++;prev=`YOUR PREVIOUS OPS FAILED OR BROKE THINGS. Problems:\n${probs.join("\n")}\nPrevious ops: ${JSON.stringify(r.ops)}\nFix them.\n\n`;tr.push(`retry ${tries}: ${probs.join(" | ")}`);continue}
+    if(tries<2){tries++;st(`Found ${probs.length} problem(s), asking the model to fix them`);prev=`YOUR PREVIOUS OPS FAILED OR BROKE THINGS. Problems:\n${probs.join("\n")}\nPrevious ops: ${JSON.stringify(r.ops)}\nFix them, and keep "say" describing the whole change for the user.\n\n`;tr.push(`retry ${tries}: ${probs.join(" | ")}`);continue}
     return{say:"I couldn’t land this change safely, so nothing was changed. Last problems:\n"+probs.join("\n"),tr:[...tr,...probs],m:{calls,sent,total},err:1};
   }
 }
@@ -268,17 +285,17 @@ async function run(user,st){
 const fmt=s=>esc(s).replace(/`([^`]+)`/g,"<code>$1</code>");
 function msg(cls,html){const d=document.createElement("div");d.className="m "+cls;d.innerHTML=html;$("log").appendChild(d);d.scrollIntoView({block:"end"});return d}
 function status(){const n=Object.keys(FILES).length;$("pj").textContent=n?`${n} file${n>1?"s":""} · ${Object.values(FILES).reduce((a,b)=>a+b.length,0)} chars`:"Empty project";$("un").disabled=!HIST.length}
-function load(F,label){FILES=F;HIST=[];LEDGER=[];status();msg("s",`Loaded ${label}: ${Object.keys(F).join(", ")||"no supported files"}.`)}
+function load(F,label){if(HIST.length&&!confirm("Replace the current project? Unsaved edits will be lost. Use Files to download them first."))return;FILES=F;HIST=[];LEDGER=[];status();msg("s",`Loaded ${label}: ${Object.keys(F).join(", ")||"no supported files"}.`)}
 async function send(){
   const q=$("q").value.trim();if(!q||busy)return;
   if(!CFG.key){$("cfg").showModal();return}
   busy=true;$("go").disabled=true;$("q").value="";msg("u",esc(q));
-  const s=msg("s","Working…"),st=t=>s.textContent=t;
+  const s=msg("s",""),steps=[],st=t=>{steps.push(t);s.innerHTML='<ul class="live">'+steps.map(x=>"<li>"+esc(x)+"</li>").join("")+"</ul>";s.scrollIntoView({block:"end"})};st("Reading your request");
   try{
     const r=await run(q,st),m=r.m;
     const stats=`model calls: ${m.calls} · avg context per call: ${Math.round(m.sent/m.calls)} chars of ${m.total} in project`+(m.size!=null?` · patch size: ${m.size} chars`:"");
     s.className="m"+(r.err?" e":"");
-    s.innerHTML=fmt(r.say)+`<details><summary>What Loom did</summary><pre>${esc(r.tr.join("\n")+"\n"+stats)}</pre></details>`;
+    s.innerHTML=fmt(r.say)+`<details><summary>What Loom did</summary><pre>${esc(r.tr.join("\n")+"\n"+stats)}</pre></details>`+(m.size!=null?'<div class="act"><button class="ghost" data-a="pv">Preview</button><button class="ghost" data-a="fl">Files</button></div>':"");
   }catch(e){s.className="m e";s.textContent=e.message}
   busy=false;$("go").disabled=false;status();$("q").focus();
 }
@@ -286,11 +303,28 @@ function undo(){
   const h=HIST.pop();if(!h)return;
   for(const p in h){if(h[p]===null)delete FILES[p];else FILES[p]=h[p]}
   LEDGER.push("user undid the last change");status();msg("s","Undid the last change.");
-}
-const DEMO={
+                                                                                              }
+   const DEMO={
 "index.html":`<!DOCTYPE html>\n<html><head><title>Shop</title><link rel="stylesheet" href="style.css"></head>\n<body>\n<h1 class="card-title">Shop</h1>\n<button id="add-btn" onclick="addItem()">Add item</button>\n<span id="cart-count">0</span>\n<script src="app.js"><\/script>\n</body></html>`,
 "style.css":`.card-title{color:#222;font-size:24px}\n#cart-count{font-weight:700}\nbutton{padding:6px 12px}\n.active{color:teal}`,
 "app.js":`let count=0;\nfunction render(){\n  document.getElementById("cart-count").textContent=count;\n  document.querySelector(".card-title").classList.toggle("active",count>0);\n}\nfunction addItem(){\n  count++;\n  render();\n}`};
+   function bundle(){
+  const h=Object.keys(FILES).find(p=>/(^|\/)index\.html?$/.test(p))||Object.keys(FILES).find(p=>/\.html?$/.test(p));
+  if(!h)return null;
+  return FILES[h].replace(/<link[^>]*href=["']([^"']+)["'][^>]*>/gi,(m,u)=>{const f=resolve(FILES,u);return f&&/\.css$/.test(f)?"<style>"+FILES[f]+"</style>":m})
+    .replace(/<script([^>]*)src=["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(m,a,u)=>{const f=resolve(FILES,u);return f?"<script>"+FILES[f].replace(/<\/script/gi,"<\\/script")+"<\/script>":m});
+}
+function dl(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));a.download=name.split("/").pop();document.body.appendChild(a);a.click();a.remove()}
+function showPreview(){const b=bundle();if(b===null){msg("s","Nothing to preview yet: the project has no HTML file.");return}$("fr").srcdoc=b;$("pv").showModal()}
+   function showFiles(){
+  const box=$("fls"),ks=Object.keys(FILES);box.innerHTML=ks.length?"":"<p>No files yet.</p>";
+  ks.forEach(p=>{const d=document.createElement("div");d.className="f";d.innerHTML="<span>"+esc(p)+" <span style=\"color:var(--mut)\">"+FILES[p].length+" chars</span></span>";const b=document.createElement("button");b.textContent="Download";b.onclick=()=>dl(p,FILES[p]);d.appendChild(b);box.appendChild(d)});
+  $("fl").showModal();
+   }
+   $("pvb").onclick=showPreview;$("flb").onclick=showFiles;
+$("pvx").onclick=()=>$("pv").close();$("flx").onclick=()=>$("fl").close();
+$("dlb").onclick=()=>{const b=bundle();b===null?msg("s","No HTML file to bundle."):dl("page.html",b)};
+$("log").addEventListener("click",e=>{const a=e.target.dataset&&e.target.dataset.a;if(a==="pv")showPreview();if(a==="fl")showFiles()});
 $("go").onclick=send;
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
 $("q").addEventListener("input",e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,140)+"px"});
@@ -300,7 +334,7 @@ $("ld").onclick=()=>$("fi").click();
 $("fi").onchange=async e=>{
   const F={};
   for(const f of e.target.files){
-    const p=f.webkitRelativePath.split("/").slice(1).join("/")||f.name;
+     const p=f.webkitRelativePath.split("/").slice(1).join("/")||f.name;
     if(/node_modules|(^|\/)\.git\//.test(p))continue;
     if(/\.(html?|css|m?js)$/i.test(p)&&f.size<300000)F[p]=await f.text();
   }
