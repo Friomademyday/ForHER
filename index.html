@@ -1185,7 +1185,8 @@ ${packet}`;
   }
 
   function renderMarkdown(mdText, validIds) {
-    const lines = String(mdText || "").split(/?
+    const lines = String(mdText || "").split(/
+?
 /);
     const html = [];
     let i = 0;
